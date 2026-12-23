@@ -17,6 +17,7 @@
         <Compile Include="SerializeTests.fs" />
         <Compile Include="SfntBuilder.fs" />
         <Compile Include="UpstreamFiles.fs" />
+        <Compile Include="PreparedFonts.fs" />
         <Compile Include="FaceTests.fs" />
         <Compile Include="CmapSubtableTests.fs" />
         <Compile Include="CmapTests.fs" />
@@ -64,6 +65,7 @@
         <Compile Include="Shape/Perf10Tests.fs" />
         <Compile Include="Shape/SimpleRunTests.fs" />
         <Compile Include="Shape/GeneralLineTests.fs" />
+        <Compile Include="Shape/BackwardLineTests.fs" />
         <Compile Include="Shape/VerifyTests.fs" />
         <Compile Include="Shape/LookupKernelTests.fs" />
         <Compile Include="Glyph/ExtentsTests.fs" />

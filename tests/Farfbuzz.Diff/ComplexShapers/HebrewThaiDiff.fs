@@ -5,6 +5,8 @@ open System.Buffers.Binary
 open System.Collections.Immutable
 open System.IO
 open Expecto
+open FsCheck
+open FsCheck.FSharp
 open Farfbuzz
 open Farfbuzz.Diff
 open Farfbuzz.Diff.ComplexShapers
@@ -291,6 +293,83 @@ let thaiTests () : Test =
         sampledOver "thai" thai thaiOptions thaiAlphabet 10
         @ sampledOver "lao" lao laoOptions laoAlphabet 10
         @ pua)
+
+/// <summary>The fonts the lines of right-to-left scripts are shaped with, beside the corpus faces that map Hebrew: fonts whose lookups, legacy
+/// kerning, tracking, morx and kerx position a line, and the system's own Hebrew fonts where they are installed.</summary>
+let private lineFaces : Lazy<TestFont list> =
+    lazy
+        (let upstream =
+            TestFonts.extra
+                [ "subset/data/fonts/Tinos-Italic.ttf"; "subset/data/fonts/NotoIKEAHebrewLatin-Regular.ttf"; "api/fonts/Mplus1p-Regular.ttf"; "api/fonts/OpenSans-Regular.ttf"
+                  "subset/data/fonts/Ubuntu-Regular.ttf"; "subset/data/fonts/Caudex-Regular.ttf"; "api/fonts/Estedad-VF.ttf"; "api/fonts/aat-trak.ttf"
+                  "shape/data/in-house/fonts/e39391c77a6321c2ac7a2d644de0396470cd4bfe.ttf"; "shape/data/in-house/fonts/TRAK.ttf"
+                  "shape/data/text-rendering-tests/fonts/TestTRAKOne.ttf"; "shape/data/text-rendering-tests/fonts/TestKERNOne.otf"
+                  "shape/data/text-rendering-tests/fonts/TestAATMorx.ttf"; "shape/data/text-rendering-tests/fonts/TestMORXFour.ttf"
+                  "shape/data/text-rendering-tests/fonts/TestMORXFourtyone.ttf"; "shape/data/text-rendering-tests/fonts/TestMORXTwentyseven.ttf"
+                  "shape/data/in-house/fonts/a8b4a746c2d1a1fd5d5d6108e366e79c0ae74ef5.ttf"; "shape/data/in-house/fonts/7ac4822ace9d0c1ebdb3dd52f15408c1be9582e0.ttf" ]
+         let installed =
+            [ "/System/Library/Fonts/Supplemental/Arial.ttf"; "/System/Library/Fonts/Supplemental/Times New Roman.ttf"; "/System/Library/Fonts/SFHebrew.ttf"; "/System/Library/Fonts/ArialHB.ttc" ]
+            |> List.filter File.Exists
+            |> List.map (fun path -> { Path = path; Suite = "installed"; Index = 0 })
+         hebrewFaces.Value @ List.ofSeq upstream @ installed |> List.distinctBy (fun font -> font.Path, font.Index))
+
+/// <summary>The options of a line of a right-to-left script as an application shapes it, without the verification flags of the helper, which
+/// send a line to the general pipeline.</summary>
+let private lineOptions : string array =
+    [| "--script=Hebr --direction=rtl"; "--script=Hebr --direction=rtl"; "--script=Hebr --direction=rtl --language=he"; "--script=Hebr --direction=rtl --cluster-level=1"
+       "--script=Hebr --direction=rtl --cluster-level=2"; "--script=Hebr --direction=rtl --features=-kern"
+       "--script=Hebr --direction=rtl --features=-liga,-ccmp"; "--script=Hung --direction=rtl"; "--script=Phnx --direction=rtl"; "--script=Hebr --direction=rtl --features=kern[2:5]=0" |]
+
+/// <summary>Generates a line of a right-to-left script: words of letters the face maps, plain or pointed, with spaces, digits, punctuation and
+/// brackets, which right-to-left text mirrors, between them.</summary>
+/// <param name="font">The face.</param>
+/// <returns>The generator.</returns>
+let private lineText (font: TestFont) : Gen<uint32 array> =
+    let set = covered font
+    let hebrew = hebrewLetters |> List.filter set.Contains |> List.toArray
+    let plain = set |> Seq.filter (fun codepoint -> codepoint > 0x20u && codepoint < 0x3000u && (Unicode.combiningClass codepoint |> int) = 0) |> Seq.toArray
+    let letters = match hebrew.Length >= 8 with | true -> hebrew | false -> (match plain.Length with | 0 -> [| 0x5D0u |] | _ -> plain)
+    let between = [| 0x20u; 0x20u; 0x20u; 0x5BEu; 0x2Du; 0x2Cu; 0x2Eu; 0x28u; 0x29u; 0x5Bu; 0x5Du; 0xABu; 0xBBu; 0x31u; 0x39u; 0x5F3u |]
+    gen {
+        let! words = Gen.choose (1, 6)
+        let! pointed = Gen.frequency [ 3, Gen.constant false; 1, Gen.constant true ]
+        let genLetter =
+            gen {
+                let! letter = Gen.elements letters
+                let! points = match pointed with | true -> Gen.frequency [ 2, Gen.constant 0; 4, Gen.constant 1; 2, Gen.constant 2 ] | false -> Gen.constant 0
+                let! marks = Gen.arrayOfLength points (Gen.elements (hebrewPoints |> List.toArray))
+                return Array.append [| letter |] marks
+            }
+        let genWord =
+            gen {
+                let! length = Gen.choose (1, 8)
+                let! word = Gen.arrayOfLength length genLetter
+                let! separator = Gen.elements between
+                return Array.append (Array.concat word) [| separator |]
+            }
+        let! line = Gen.arrayOfLength words genWord
+        return Array.concat line
+    }
+
+/// <summary>Requests without the verification flags of the helper, a quarter of them asking for the unsafe-to-concat flags.</summary>
+/// <param name="cases">The generator of requests.</param>
+/// <returns>The generator.</returns>
+let private asShaped (cases: Gen<ShapeRequest.ShapeRequest>) =
+    gen {
+        let! request = cases
+        let! asked = Gen.frequency [ 3, Gen.constant ShapeRequest.BufferFlags.Default; 1, Gen.constant ShapeRequest.BufferFlags.ProduceUnsafeToConcat ]
+        return { request with Flags = request.Flags &&& ~~~ShapeDiff.helperFlags ||| asked }
+    }
+
+/// <summary>The differential of whole lines of right-to-left scripts: Farfbuzz against HarfBuzz on lines of words, plain and pointed, on every
+/// corpus face that maps Hebrew and on fonts whose legacy kerning, tracking and AAT tables shape them.</summary>
+/// <returns>The tests.</returns>
+let lineTests () : Test =
+    let faces = lineFaces.Value
+    let each = perFont faces.Length
+    Console.WriteLine $"right-to-left lines: {faces.Length} faces ({names faces}), {each} cases each, {each * faces.Length} cases"
+    testList "P6.S14 right-to-left lines" [
+        for font in faces -> ShapeDiff.againstCases $"right-to-left lines {label font}" (asShaped (ShapeDiff.casesOfTexts font.Path lineOptions (lineText font))) each ]
 
 /// <summary>The font and option pairs of the plan differential.</summary>
 /// <param name="faces">The faces.</param>

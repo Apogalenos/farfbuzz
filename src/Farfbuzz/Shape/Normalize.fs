@@ -930,14 +930,14 @@ module internal Normalize =
                 | true -> true
                 | false ->
                     match this.Plan.Shaper.Kind with
-                    | HebrewShaper -> codepoint >= HebrewPointFirst && codepoint <= HebrewPointLast
+                    | HebrewShaper -> not this.Plan.HasGposMark && codepoint >= HebrewPointFirst && codepoint <= HebrewPointLast
                     | IndicShaper -> codepoint = BengaliNukta
                     | DefaultShaper | DumberShaper | ThaiShaper | HangulShaper | KhmerShaper | UseShaper
                     | ArabicShaper | MyanmarShaper | MyanmarZawgyiShaper -> false
             member this.ReordersSingleMarks =
                 match this.Plan.Shaper.Kind with
-                | HebrewShaper | ArabicShaper -> true
-                | DefaultShaper | DumberShaper | ThaiShaper | HangulShaper | IndicShaper | KhmerShaper | MyanmarShaper | MyanmarZawgyiShaper | UseShaper -> false
+                | ArabicShaper -> true
+                | DefaultShaper | DumberShaper | HebrewShaper | ThaiShaper | HangulShaper | IndicShaper | KhmerShaper | MyanmarShaper | MyanmarZawgyiShaper | UseShaper -> false
             member _.Scratch (info, props) = scratchOfGlyph info props
             member _.ScratchOf (codepoint, unicode) = scratchOfCode codepoint unicode
             member _.IsMarkOf unicode = UnicodeProps.isMarkValue unicode

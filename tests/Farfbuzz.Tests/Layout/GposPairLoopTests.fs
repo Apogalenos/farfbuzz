@@ -29,7 +29,7 @@ let private bigGlyphs = [| 65533u; 65534u; 65535u; 70000u |]
 /// the pair loops decode, then every other shape of record, with placements, vertical advances, devices and second records.</summary>
 let private formats =
     [| 4us, 0us; 4us, 0us; 4us, 0us; 4us, 0us; 4us, 0us; 4us, 0us; 4us, 4us; 0us, 4us; 5us, 0us; 1us, 0us; 2us, 0us; 8us, 0us
-       0x44us, 0us; 0x14us, 0us; 0x4Fus, 0x0Fus; 0us, 0us; 4us, 1us; 0x0Cus, 0us; 0xF0us, 0us; 0x4Cus, 0x44us |]
+       0x44us, 0us; 0x14us, 0us; 0x4Fus, 0x0Fus; 0us, 0us; 4us, 1us; 0x0Cus, 0us; 0xF0us, 0us; 0x4Cus, 0x44us; 5us, 0us; 5us, 0us; 0x55us, 0us |]
 
 /// <summary>The lookup flags of a synthetic lookup: mostly none, then the ones that skip glyph classes.</summary>
 let private lookupFlags = [| 0u; 0u; 0u; 0u; 0u; 0u; 0x0002u; 0x0004u; 0x0008u; 0x000Au; 0x0010u |]
@@ -54,15 +54,20 @@ let private fieldValue (rnd: Random) =
 /// <param name="format1">The first value format.</param>
 /// <param name="format2">The second value format.</param>
 /// <param name="records">The number of records.</param>
+/// <param name="placed">Whether records of a placement and an advance always hold the same value in both, as the kerning of right-to-left text does.</param>
 /// <returns>The fields, flat in file order, and the devices parallel to them.</returns>
-let private recordFields (rnd: Random) (format1: uint16) (format2: uint16) (records: int) =
+let private recordFields (rnd: Random) (format1: uint16) (format2: uint16) (records: int) (placed: bool) =
     let length = GposTables.valueLength format1 + GposTables.valueLength format2
     let deviceField (field: int) =
         let bits = if field < GposTables.valueLength format1 then format1 else format2
         let position = if field < GposTables.valueLength format1 then field else field - GposTables.valueLength format1
         let named = [| 1us; 2us; 4us; 8us; 0x10us; 0x20us; 0x40us; 0x80us |] |> Array.filter (fun bit -> bits &&& bit <> 0us)
         named[position] >= 0x10us
-    let fields = Array.init (records * length) (fun index -> if deviceField (index % length) then (if rnd.Next 2 = 0 then 8s else 0s) else fieldValue rnd)
+    let drawn = Array.init (records * length) (fun index -> if deviceField (index % length) then (if rnd.Next 2 = 0 then 8s else 0s) else fieldValue rnd)
+    let fields =
+        match (format1 = 5us || format1 = 0x55us) && format2 = 0us && (placed || rnd.Next 3 <> 0) with
+        | true -> drawn |> Array.mapi (fun index value -> match index % 2 with | 0 -> drawn[index + 1] | _ -> value)
+        | false -> drawn
     let devices = fields |> Array.mapi (fun index value -> if deviceField (index % length) && value <> 0s then device else NoDevice)
     struct (ImmutableArray.CreateRange fields, ImmutableArray.CreateRange devices)
 
@@ -93,9 +98,9 @@ let private coverageAnswers (glyphs: uint32 array) =
 /// <summary>Builds one random pair subtable over the glyphs of an alphabet.</summary>
 /// <param name="rnd">The random source.</param>
 /// <param name="alphabet">The glyphs the subtable is made of.</param>
-/// <param name="plain">Whether the subtable is one the lean loop applies: records that are one advance, sets in order, direct tables.</param>
+/// <param name="plain">Whether the subtable is one the lean loop applies: records that are one advance or that and the same placement, sets in order, direct tables.</param>
 let private pairSubtable (rnd: Random) (alphabet: uint32 array) (plain: bool) =
-    let (format1, format2) = match plain with | true -> (4us, 0us) | false -> formats[rnd.Next formats.Length]
+    let (format1, format2) = match plain with | true -> (match rnd.Next 3 with | 0 -> (5us, 0us) | _ -> (4us, 0us)) | false -> formats[rnd.Next formats.Length]
     let covered = Array.init (rnd.Next(1, alphabet.Length + 1)) (fun _ -> alphabet[rnd.Next alphabet.Length]) |> Array.distinct |> Array.sort
     let coverage = coverageOf covered (rnd.Next 4 = 0)
     let answers = coverageAnswers covered
@@ -112,7 +117,7 @@ let private pairSubtable (rnd: Random) (alphabet: uint32 array) (plain: bool) =
                 | _ -> seconds)
         let starts = Array.scan (fun total (set: uint32 array) -> total + set.Length) 0 sets
         let seconds = Array.concat sets
-        let struct (values, devices) = recordFields rnd format1 format2 seconds.Length
+        let struct (values, devices) = recordFields rnd format1 format2 seconds.Length plain
         PairPosGlyphs (coverage, format1, format2, ImmutableArray.CreateRange starts, ImmutableArray.CreateRange seconds, values, devices, Digest.full, direct answers withDirect)
     | _ ->
         let class1Count = rnd.Next(1, 5)
@@ -125,7 +130,7 @@ let private pairSubtable (rnd: Random) (alphabet: uint32 array) (plain: bool) =
             | 0 -> ClassDefArray (0u, ImmutableArray.CreateRange (answers |> Array.map uint32))
             | 1 -> ClassDefRanges (ImmutableArray.CreateRange (answers |> Array.mapi (fun glyph klass -> { First = uint32 glyph; Last = uint32 glyph; Value = uint32 klass }) |> Array.filter (fun record -> record.Value <> 0u)))
             | _ -> ClassDefNull
-        let struct (values, devices) = recordFields rnd format1 format2 (class1Count * class2Count)
+        let struct (values, devices) = recordFields rnd format1 format2 (class1Count * class2Count) plain
         let definitions1 = classDef first
         let definitions2 = classDef second
         let answersOf (definition: ClassDef) = Array.init (int (Array.max alphabet |> min 4095u) + 1) (fun glyph -> uint16 (ClassDef.classOf definition (uint32 glyph)))
@@ -149,7 +154,7 @@ let private pairLookup (rnd: Random) (alphabet: uint32 array) (plain: bool) =
 /// <param name="alphabet">The glyphs.</param>
 let private singleLookup (rnd: Random) (alphabet: uint32 array) =
     let covered = Array.init (rnd.Next(1, alphabet.Length + 1)) (fun _ -> alphabet[rnd.Next alphabet.Length]) |> Array.distinct |> Array.sort
-    let struct (values, devices) = recordFields rnd 4us 0us covered.Length
+    let struct (values, devices) = recordFields rnd 4us 0us covered.Length false
     let subtable = SinglePos (coverageOf covered false, 4us, covered.Length, values, devices, direct (coverageAnswers covered) true)
     LayoutAccel.build GposTables.subtableDigest GposTables.secondDigest
         { LookupType = 1
@@ -237,7 +242,8 @@ type private Outcome =
       LeanRan: bool
       Complex: bool
       Wide: bool
-      Flagged: bool }
+      Flagged: bool
+      Placed: bool }
 
 /// <summary>Compares the general loop, the pair loop and the lean loop on one run, in every field.</summary>
 /// <param name="what">What the case is, for the failure message.</param>
@@ -282,7 +288,8 @@ let private compareLoops (what: string) (font: Font) (table: LayoutTable<PosSubt
       LeanRan = leanRan
       Complex = (Engine.pairsForFont font pairs).Tables |> Seq.exists (fun tables -> tables |> Seq.exists (fun table -> table.Kind = Sealed.PairKindGeneral || not table.Plain))
       Wide = maps.Length > 64
-      Flagged = maps |> Seq.exists (fun map -> Gdef.sanitizeLookupProps gdef table.Lookups[map.LookupIndex].Value.Props <> 0u && not pairs.Tables[map.LookupIndex].IsEmpty) }
+      Flagged = maps |> Seq.exists (fun map -> Gdef.sanitizeLookupProps gdef table.Lookups[map.LookupIndex].Value.Props <> 0u && not pairs.Tables[map.LookupIndex].IsEmpty)
+      Placed = (Engine.pairsForFont font pairs).Tables |> Seq.exists (Seq.exists (fun table -> table.Placed)) }
 
 /// <summary>Checks one synthetic case and, when it fails, prints the seed that replays it.</summary>
 /// <param name="seed">The seed.</param>
@@ -411,7 +418,8 @@ let private checkReal (case: RealCase) =
                       LeanRan = leanRan
                       Complex = false
                       Wide = false
-                      Flagged = false }
+                      Flagged = false
+                      Placed = false }
 
 /// <summary>Checks one real-font case and, when it fails, prints what replays it.</summary>
 /// <param name="case">The case.</param>
@@ -443,6 +451,7 @@ let gposPairLoopTests =
             Expect.isGreaterThan (count (fun outcome -> outcome.LeanRan)) 3000 "many cases run the lean loop"
             Expect.isGreaterThan (count (fun outcome -> outcome.Complex)) 1000 "many cases have a table that is not plain or not compiled"
             Expect.isGreaterThan (count (fun outcome -> outcome.Wide)) 300 "some cases have more than 64 lookups"
+            Expect.isGreaterThan (count (fun outcome -> outcome.Placed && outcome.LeanRan && outcome.Changed)) 500 "many cases run the lean loop on pairs that move the first glyph by the advance they add"
             Expect.isGreaterThan (count (fun outcome -> outcome.Flagged)) 4000 "many cases have a pair lookup whose flags skip glyphs, which the pair loop applies through skipped glyphs"
         }
 

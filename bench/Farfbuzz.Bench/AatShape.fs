@@ -262,6 +262,7 @@ let private pathLabel (path: SimplePath) =
     | PositioningFast -> "positioning fast"
     | PositioningTail -> "positioning tail"
     | AatSimple -> "aat simple"
+    | BackwardSimple -> "backward simple"
 
 /// <summary>Times the lines of a text through one execution entry, in microseconds per pass, minimum of a few passes.</summary>
 /// <param name="font">The font.</param>

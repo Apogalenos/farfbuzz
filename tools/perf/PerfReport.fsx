@@ -647,7 +647,7 @@ let addedScriptsSection (measurements: Measurement list) (runs: RunnerRun list) 
         [ ""
           "## Added scripts (no budgets)"
           ""
-          "The Universal Declaration of Human Rights in fourteen languages and scripts, shaped with Roboto (Latin, Cyrillic, Greek), Marck"
+          "The Universal Declaration of Human Rights in fifteen languages and scripts, shaped with Roboto (Latin, Cyrillic, Greek), Marck"
           "Script (Russian handwriting) or Noto (the others), measured as the ten pairs are: BenchmarkDotNet on CoreCLR against HarfBuzz 15.1.0"
           "and HarfBuzzSharp 14.4.0, the NativeAOT runner against HarfBuzzSharp 14.4.0. Every line gives HarfBuzz 15.1.0's glyphs (the"
           "BenchmarkDotNet setup compares them before it measures)."

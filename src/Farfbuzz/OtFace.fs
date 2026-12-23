@@ -47,8 +47,9 @@ type internal OtFace =
       UnitProofs: KeyedSlot<LookupSetKey, ProofAnswer>  // which letters are independent of each other, for the newest maps asked for
       GposTargetSets: Lazy<ImmutableArray<Lazy<ImmutableArray<uint64> voption>>>  // the glyphs each GPOS lookup of mark attachments attaches to, built on first use
       GposMarkTables: Lazy<ImmutableArray<Lazy<ImmutableArray<MarkTable voption>>>>  // the compiled mark subtables of each GPOS lookup, built on first use
+      GposMarkTablesInert: Lazy<ImmutableArray<Lazy<ImmutableArray<MarkTable voption>>>>  // the same for a font whose devices do nothing; the same arrays for a lookup whose anchors carry none
       GsubIndexes: Lazy<ImmutableArray<Lazy<LookupIndexes>>>  // the dense coverages and the rule indexes of each GSUB lookup, built on first use
-      GposIndexes: Lazy<ImmutableArray<Lazy<ImmutableArray<ImmutableArray<SetIndex>>>>>  // the rule indexes of the subtables of each GPOS lookup, built on first use
+      GposIndexes: Lazy<ImmutableArray<Lazy<LookupIndexes>>>  // the dense coverages and the rule indexes of each GPOS lookup, built on first use
       Kern: Lazy<KernTable>
       Variations: Lazy<FaceVariations>
       Feat: Lazy<Feat>
@@ -74,6 +75,7 @@ module internal OtFace =
         let gsub = lazy (LayoutTable.load face Tags.Gsub (SubtableParser(GsubTables.parse)) GsubTables.subtableDigest GsubTables.secondDigest)
         let gpos = lazy (LayoutTable.load face Tags.Gpos (SubtableParser(GposTables.parse)) GposTables.subtableDigest GposTables.secondDigest)
         let pairTables = lazy (Sealed.init gpos.Value.Lookups.Length (fun lookupIndex -> lazy (PairTables.ofLookup gpos.Value.Lookups[lookupIndex].Value.Subtables)))
+        let markTables = lazy (Sealed.init gpos.Value.Lookups.Length (fun lookupIndex -> lazy (MarkTables.ofLookup gpos.Value.Lookups[lookupIndex].Value.Subtables)))
         { Face = face
           Hhea = lazy (Hhea.load face Tags.Hhea Tags.UpperHhea)
           Vhea = lazy (Hhea.load face Tags.Vhea Tags.UpperVhea)
@@ -112,7 +114,8 @@ module internal OtFace =
           GlyphLookupTables = KeyedSlot<LookupSetKey, ImmutableArray<uint64>>(ResolvedPairs.Capacity)
           UnitProofs = KeyedSlot<LookupSetKey, ProofAnswer>(ResolvedPairs.Capacity)
           GposTargetSets = lazy (LookupGlyphs.targetSetsOf gpos.Value)
-          GposMarkTables = lazy (Sealed.init gpos.Value.Lookups.Length (fun lookupIndex -> lazy (MarkTables.ofLookup gpos.Value.Lookups[lookupIndex].Value.Subtables)))
+          GposMarkTables = markTables
+          GposMarkTablesInert = lazy (Sealed.init gpos.Value.Lookups.Length (fun lookupIndex -> lazy (match MarkTables.anyDevices gpos.Value.Lookups[lookupIndex].Value.Subtables 0 with | true -> MarkTables.ofLookupInert gpos.Value.Lookups[lookupIndex].Value.Subtables | false -> markTables.Value[lookupIndex].Value)))
           GsubIndexes = lazy (Sealed.init gsub.Value.Lookups.Length (fun lookupIndex -> lazy (RuleIndex.ofSubstLookup gsub.Value.Lookups[lookupIndex].Value)))
           GposIndexes = lazy (Sealed.init gpos.Value.Lookups.Length (fun lookupIndex -> lazy (RuleIndex.ofPosLookup gpos.Value.Lookups[lookupIndex].Value)))
           Kern = lazy (KernTable.load face)

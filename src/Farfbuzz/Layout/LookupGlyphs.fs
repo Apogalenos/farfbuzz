@@ -71,6 +71,31 @@ module internal LookupGlyphs =
         | ReverseChainSingle (coverage, _, _, _) -> coverageMembers coverage
         | SubstPending _ -> ImmutableArray.Empty
 
+    /// <summary>The ligature sets of a ligature subtable.</summary>
+    /// <param name="accel">The subtable.</param>
+    /// <returns>The sets, or none for a subtable of another type.</returns>
+    let private ligatureSetsOf (accel: SubtableAccel<SubstSubtable>) =
+        match accel.Subtable with
+        | LigatureSubst (_, sets, _) -> ValueSome sets
+        | SingleDelta _ | SingleList _ | Multiple _ | Alternate _ | SubstContext _ | SubstChainContext _ | ReverseChainSingle _ | SubstPending _ -> ValueNone
+
+    /// <summary>The second components of the ligatures of a lookup, one of which must follow a glyph for a ligature to start at it: no
+    /// ligature applies at a glyph whose next glyph the lookup does not skip and the set does not hold.</summary>
+    /// <param name="subtables">The lookup's subtables.</param>
+    /// <returns>The set of the glyphs, empty for a lookup with a subtable of another type or with a ligature of one component, which
+    /// applies whatever follows.</returns>
+    let secondComponents (subtables: ImmutableArray<SubtableAccel<SubstSubtable>>) =
+        let sets = Sealed.map ligatureSetsOf (subtables.AsSpan())
+        match Seq.forall ValueOption.isSome sets with
+        | false -> ImmutableArray<uint64>.Empty
+        | true ->
+            let ligatures = Sealed.flatten (Sealed.map (fun set -> Sealed.flatten (ValueOption.get set)) (sets.AsSpan()))
+            match Seq.exists (fun ligature -> GsubTables.ligCount ligature = 1) ligatures with
+            | true -> ImmutableArray<uint64>.Empty
+            | false ->
+                let seconds = ligatures |> Seq.filter (fun ligature -> GsubTables.ligCount ligature > 1) |> Seq.map (fun ligature -> ligature.Components[0])
+                Sealed.glyphSet (seconds.ToImmutableArray())
+
     /// <summary>The glyphs a GPOS subtable can start a match at: the coverage of a single or pair adjustment subtable, the
     /// coverage of the glyph a cursive subtable attaches, the mark coverage of a mark-to-base, mark-to-ligature or mark-to-mark
     /// subtable, the first coverage of a context or chained-context subtable, and none for a pending subtable, which never matches. The match has no wildcard, so a subtable type that

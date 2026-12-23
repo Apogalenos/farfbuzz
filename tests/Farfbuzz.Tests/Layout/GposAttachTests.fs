@@ -8,6 +8,7 @@ open FsCheck.FSharp
 open Farfbuzz
 open Farfbuzz.Harness
 open Farfbuzz.Tests
+open Farfbuzz.Tests.PreparedFonts
 open Farfbuzz.Tests.Shape.SimpleRunTests
 
 /// <summary>The number of random cases of the synthetic property.</summary>
@@ -738,6 +739,7 @@ let private checkAgainstReference (what: string) (font: Font) (table: LayoutTabl
     let kernel = Engine.positionTable font table gdef maps stages covered glyphLookups ImmutableArray.Empty run
     let ungated = Engine.positionTable font table gdef maps stages ImmutableArray.Empty ImmutableArray.Empty ImmutableArray.Empty run
     expectSameRunAll $"{what}: through the plan's sets and without them" ungated kernel
+    expectSameRunAll $"{what}: with the compiled mark tables and without them" ungated (positionPrepared font table maps stages run)
     let reference = Reference.position font table maps stages run
     Expect.sequenceEqual (kernel.Infos.AsSpan().ToArray()) reference.Info $"{what}: infos"
     Expect.sequenceEqual (kernel.Positions.AsSpan().ToArray()) reference.Pos $"{what}: positions, var included"

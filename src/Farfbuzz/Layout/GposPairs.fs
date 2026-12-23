@@ -13,14 +13,32 @@ module internal PairTables =
     [<Literal>]
     let private AdvanceDevice = 0x44us
 
-    /// <summary>Whether a subtable is a pair table whose records are a horizontal advance and its device, which a font with neither ppem nor
-    /// non-zero coordinates reads as the advance alone, <c>ValueFormat::apply_value</c> reading devices only then.</summary>
+    /// <summary>The first value format of the records that kern right-to-left text: a horizontal placement and a horizontal advance.</summary>
+    [<Literal>]
+    let private PlacedAdvance = 5us
+
+    /// <summary>The first value format of the records that kern right-to-left text in a table that carries devices: a horizontal placement, a
+    /// horizontal advance and the device of each.</summary>
+    [<Literal>]
+    let private PlacedAdvanceDevice = 0x55us
+
+    /// <summary>Whether the records of a pair table are values with their devices the pair loops can read as the values alone when the devices
+    /// do nothing.</summary>
+    /// <param name="format1">The first value format.</param>
+    /// <param name="format2">The second value format.</param>
+    /// <returns>True for an advance or a placement and an advance, each with its device, and no second record.</returns>
+    let private isDeviceFormat (format1: uint16) (format2: uint16) =
+        (format1 = AdvanceDevice || format1 = PlacedAdvanceDevice) && format2 = 0us
+
+    /// <summary>Whether a subtable is a pair table whose records are a horizontal advance, alone or after a horizontal placement, and their
+    /// devices, which a font with neither ppem nor non-zero coordinates reads as the values alone, <c>ValueFormat::apply_value</c> reading
+    /// devices only then.</summary>
     /// <param name="subtable">The subtable.</param>
-    /// <returns>True for a format 1 or format 2 pair table with first format 0x44 and no second record.</returns>
+    /// <returns>True for a format 1 or format 2 pair table with first format 0x44 or 0x55 and no second record.</returns>
     let carriesDevices (subtable: PosSubtable) =
         match subtable with
-        | PairPosGlyphs (_, format1, format2, _, _, _, _, _, _) -> format1 = AdvanceDevice && format2 = 0us
-        | PairPosClasses (_, format1, format2, _, _, _, _, _, _, _, _, _, _) -> format1 = AdvanceDevice && format2 = 0us
+        | PairPosGlyphs (_, format1, format2, _, _, _, _, _, _) -> isDeviceFormat format1 format2
+        | PairPosClasses (_, format1, format2, _, _, _, _, _, _, _, _, _, _) -> isDeviceFormat format1 format2
         | SinglePos _ -> false
         | CursivePos _ -> false
         | MarkBasePos _ -> false
@@ -30,11 +48,41 @@ module internal PairTables =
         | PosChainContext _ -> false
         | PosPending _ -> false
 
-    /// <summary>The advances of records that are an advance and a device, one field each: every other field of the value array.</summary>
-    /// <param name="values">The value fields, two for each record.</param>
+    /// <summary>The first field of each record, its advance.</summary>
+    /// <param name="fields">The number of fields of a record.</param>
+    /// <param name="values">The value fields.</param>
     /// <returns>The advance of each record.</returns>
-    let private advancesOf (values: ImmutableArray<int16>) =
-        Sealed.init (values.Length / 2) (fun record -> values[2 * record])
+    let private advancesOf (fields: int) (values: ImmutableArray<int16>) =
+        Sealed.init (values.Length / fields) (fun record -> values[fields * record])
+
+    /// <summary>Whether every record from one on places its glyph by the advance it adds, the two being its first two fields.</summary>
+    /// <param name="fields">The number of fields of a record.</param>
+    /// <param name="values">The value fields.</param>
+    /// <param name="at">The first field of the next record.</param>
+    /// <returns>True when no record has a placement that differs from its advance.</returns>
+    [<TailCall>]
+    let rec private placesByAdvance (fields: int) (values: ImmutableArray<int16>) (at: int) =
+        match at + 1 < values.Length with
+        | false -> true
+        | true ->
+            match values[at] = values[at + 1] with
+            | true -> placesByAdvance fields values (at + fields)
+            | false -> false
+
+    /// <summary>The records of a table as the pair loops read them: one advance for each, which a table of right-to-left kerning also places its
+    /// first glyph by.</summary>
+    /// <param name="inert">Whether the devices of the records are not read.</param>
+    /// <param name="format1">The first value format.</param>
+    /// <param name="format2">The second value format.</param>
+    /// <param name="values">The value fields.</param>
+    /// <returns>Whether the records are plain, whether they place the glyph, and the values.</returns>
+    let private recordsOf (inert: bool) (format1: uint16) (format2: uint16) (values: ImmutableArray<int16>) =
+        match format1, format2 with
+        | AdvanceOnly, 0us -> struct (true, false, values)
+        | AdvanceDevice, 0us when inert -> struct (true, false, advancesOf 2 values)
+        | PlacedAdvance, 0us when placesByAdvance 2 values 0 -> struct (true, true, advancesOf 2 values)
+        | PlacedAdvanceDevice, 0us when inert && placesByAdvance 4 values 0 -> struct (true, true, advancesOf 4 values)
+        | _ -> struct (false, false, values)
 
     /// <summary>The pair lookups of a plan that has none: nothing for the lean loop, no compiled table.</summary>
     let none =
@@ -57,6 +105,7 @@ module internal PairTables =
     let private general =
         { Kind = Sealed.PairKindGeneral
           Plain = false
+          Placed = false
           Cover = ImmutableArray<uint16>.Empty
           Keys = ImmutableArray<uint32>.Empty
           Slots = ImmutableArray<int>.Empty
@@ -108,28 +157,32 @@ module internal PairTables =
                 match Sealed.pairIndexOfSets ((Coverage.glyphs coverage).AsSpan()) (direct.Table.AsSpan()) (starts.AsSpan()) (seconds.AsSpan()) with
                 | ValueNone -> general
                 | ValueSome (struct (keys, slots, shift, filter, filterShift)) ->
+                    let struct (plain, placed, records) = recordsOf inert format1 format2 values
                     { general with
                         Kind = Sealed.PairKindGlyphs
-                        Plain = (format1 = AdvanceOnly || (inert && format1 = AdvanceDevice)) && format2 = 0us
+                        Plain = plain
+                        Placed = placed
                         Cover = direct.Table
                         Keys = keys
                         Slots = slots
                         Shift = shift
                         Filter = filter
                         FilterShift = filterShift
-                        Values = (match inert && format1 = AdvanceDevice && format2 = 0us with | true -> advancesOf values | false -> values) }
+                        Values = records }
         | PairPosClasses (_, format1, format2, _, _, class1Count, class2Count, values, _, _, direct, firstDirect, secondDirect) ->
             match direct.Complete && firstDirect.Complete && secondDirect.Complete && class1Count < int Sealed.PairNoRow && class2Count < int Sealed.PairNoColumn with
             | false -> general
             | true ->
+                let struct (plain, placed, records) = recordsOf inert format1 format2 values
                 { general with
                     Kind = Sealed.PairKindClasses
-                    Plain = (format1 = AdvanceOnly || (inert && format1 = AdvanceDevice)) && format2 = 0us
+                    Plain = plain
+                    Placed = placed
                     Cover = Sealed.init direct.Table.Length (rowOf direct.Table firstDirect.Table class1Count)
                     Columns = Sealed.init secondDirect.Table.Length (columnOf secondDirect.Table class2Count)
                     BeyondColumn = (match class2Count > 0 with | true -> 0us | false -> Sealed.PairNoColumn)
                     Width = class2Count
-                    Values = (match inert && format1 = AdvanceDevice && format2 = 0us with | true -> advancesOf values | false -> values) }
+                    Values = records }
         | SinglePos _ -> general
         | CursivePos _ -> general
         | MarkBasePos _ -> general
@@ -208,7 +261,7 @@ module internal PairTables =
             | false -> anyDevices subtables (index + 1)
 
     /// <summary>The compiled pair subtables of one GPOS lookup for a font whose devices do nothing, the tables of
-    /// <see cref="ofLookup"/> with the records that are an advance and a device read as the advance.</summary>
+    /// <see cref="ofLookup"/> with the records that carry devices read as their values.</summary>
     /// <param name="subtables">The lookup's subtables.</param>
     /// <returns>The compiled subtables, in order, empty for a lookup that has a subtable that is no pair adjustment.</returns>
     let ofLookupInert (subtables: ImmutableArray<SubtableAccel<PosSubtable>>) =
@@ -224,40 +277,61 @@ module internal PairTables =
     [<Literal>]
     let private ResolvedLimit = 16777216
 
-    /// <summary>The total of one record that is an advance and its device, for the font it is resolved for.</summary>
+    /// <summary>The total of one value and its device, for the font it is resolved for.</summary>
     /// <param name="advanceOf">Scales a design advance, <c>em_scale_x</c>.</param>
     /// <param name="deltaOf">The scaled delta of a device, none for a device that depends on the ppem.</param>
-    /// <param name="values">The value fields, two for each record: the advance and the device's offset.</param>
+    /// <param name="values">The value fields.</param>
     /// <param name="devices">The devices, parallel to the fields.</param>
-    /// <param name="record">The record's number.</param>
-    /// <returns>The advance, devices included, shifted left once with the lowest bit set when a field read was non-zero, or <see cref="Unresolved"/>.</returns>
-    let private totalOf (advanceOf: int -> int) (deltaOf: Device -> int voption) (values: ImmutableArray<int16>) (devices: ImmutableArray<Device>) (record: int) =
-        let advance = advanceOf (int values[2 * record])
-        let worked = values[2 * record] <> 0s || values[2 * record + 1] <> 0s
-        match deltaOf devices[2 * record + 1] with
+    /// <param name="at">The field of the value.</param>
+    /// <param name="deviceAt">The field of the device's offset.</param>
+    /// <returns>The value, device included, shifted left once with the lowest bit set when a field read was non-zero, or <see cref="Unresolved"/>.</returns>
+    let private totalOf (advanceOf: int -> int) (deltaOf: Device -> int voption) (values: ImmutableArray<int16>) (devices: ImmutableArray<Device>) (at: int) (deviceAt: int) =
+        let advance = advanceOf (int values[at])
+        let worked = values[at] <> 0s || values[deviceAt] <> 0s
+        match deltaOf devices[deviceAt] with
         | ValueNone -> Unresolved
         | ValueSome delta ->
             match abs (int64 advance) > int64 ResolvedLimit || abs (int64 delta) > int64 ResolvedLimit with
             | true -> Unresolved
             | false -> (int64 (advance + delta) <<< 1) ||| (match worked with | true -> 1L | false -> 0L)
 
-    /// <summary>Resolves the records of a compiled table whose records are an advance and a device: the table of the resolved kind, or the
-    /// general table when a record cannot be resolved.</summary>
+    /// <summary>The total of one record that is a placement, an advance and the device of each: the total the two have in common, so that the
+    /// glyph moves by the advance it grows by.</summary>
+    /// <param name="advanceOf">Scales a design advance.</param>
+    /// <param name="deltaOf">The scaled delta of a device, none for one that depends on the ppem.</param>
+    /// <param name="values">The value fields, four for each record.</param>
+    /// <param name="devices">The devices, parallel to the fields.</param>
+    /// <param name="record">The record's number.</param>
+    /// <returns>The total, or <see cref="Unresolved"/> when either value is or the two differ.</returns>
+    let private placedTotalOf (advanceOf: int -> int) (deltaOf: Device -> int voption) (values: ImmutableArray<int16>) (devices: ImmutableArray<Device>) (record: int) =
+        let at = 4 * record
+        let placement = totalOf advanceOf deltaOf values devices at (at + 2)
+        let advance = totalOf advanceOf deltaOf values devices (at + 1) (at + 3)
+        match placement = advance with
+        | true -> advance
+        | false -> Unresolved
+
+    /// <summary>Resolves the records of a compiled table whose records carry devices: the table of the resolved kind, or the general table
+    /// when a record cannot be resolved.</summary>
+    /// <param name="placed">Whether the records are a placement, an advance and their devices rather than an advance and its device.</param>
     /// <param name="advanceOf">Scales a design advance.</param>
     /// <param name="deltaOf">The scaled delta of a device, none for one that depends on the ppem.</param>
     /// <param name="values">The value fields.</param>
     /// <param name="devices">The devices, parallel to the fields.</param>
     /// <param name="compiled">The table compiled with its records raw.</param>
     /// <returns>The resolved table.</returns>
-    let private resolve (advanceOf: int -> int) (deltaOf: Device -> int voption) (values: ImmutableArray<int16>) (devices: ImmutableArray<Device>) (compiled: PairTable) =
-        let totals = Sealed.init (values.Length / 2) (totalOf advanceOf deltaOf values devices)
+    let private resolve (placed: bool) (advanceOf: int -> int) (deltaOf: Device -> int voption) (values: ImmutableArray<int16>) (devices: ImmutableArray<Device>) (compiled: PairTable) =
+        let totals =
+            match placed with
+            | true -> Sealed.init (values.Length / 4) (placedTotalOf advanceOf deltaOf values devices)
+            | false -> Sealed.init (values.Length / 2) (fun record -> totalOf advanceOf deltaOf values devices (2 * record) (2 * record + 1))
         match compiled.Kind, Spans.exists (fun total -> total = Unresolved) (totals.AsSpan()) with
         | _, true -> general
-        | Sealed.PairKindGlyphs, false -> { compiled with Kind = Sealed.PairKindGlyphsResolved; Plain = true; Values = ImmutableArray<int16>.Empty; Totals = totals }
-        | Sealed.PairKindClasses, false -> { compiled with Kind = Sealed.PairKindClassesResolved; Plain = true; Values = ImmutableArray<int16>.Empty; Totals = totals }
+        | Sealed.PairKindGlyphs, false -> { compiled with Kind = Sealed.PairKindGlyphsResolved; Plain = true; Placed = placed; Values = ImmutableArray<int16>.Empty; Totals = totals }
+        | Sealed.PairKindClasses, false -> { compiled with Kind = Sealed.PairKindClassesResolved; Plain = true; Placed = placed; Values = ImmutableArray<int16>.Empty; Totals = totals }
         | _, false -> general
 
-    /// <summary>Compiles one pair subtable for a font that reads devices: a table of records that are an advance and a device has the
+    /// <summary>Compiles one pair subtable for a font that reads devices: a table of records that carry devices the pair loops can read has the
     /// device deltas of the font folded into its records, and any other subtable is compiled as <see cref="compile"/> does.</summary>
     /// <param name="advanceOf">Scales a design advance, <c>em_scale_x</c>.</param>
     /// <param name="deltaOf">The scaled delta of a device for the font, none for a device that depends on the ppem.</param>
@@ -265,10 +339,10 @@ module internal PairTables =
     /// <returns>The compiled table.</returns>
     let private compileResolved (advanceOf: int -> int) (deltaOf: Device -> int voption) (subtable: PosSubtable) =
         match subtable with
-        | PairPosGlyphs (_, format1, format2, _, _, values, devices, _, _) when format1 = AdvanceDevice && format2 = 0us && devices.Length = values.Length ->
-            resolve advanceOf deltaOf values devices (compile subtable)
-        | PairPosClasses (_, format1, format2, _, _, _, _, values, devices, _, _, _, _) when format1 = AdvanceDevice && format2 = 0us && devices.Length = values.Length ->
-            resolve advanceOf deltaOf values devices (compile subtable)
+        | PairPosGlyphs (_, format1, format2, _, _, values, devices, _, _) when isDeviceFormat format1 format2 && devices.Length = values.Length ->
+            resolve (format1 = PlacedAdvanceDevice) advanceOf deltaOf values devices (compile subtable)
+        | PairPosClasses (_, format1, format2, _, _, _, _, values, devices, _, _, _, _) when isDeviceFormat format1 format2 && devices.Length = values.Length ->
+            resolve (format1 = PlacedAdvanceDevice) advanceOf deltaOf values devices (compile subtable)
         | PairPosGlyphs _ -> compile subtable
         | PairPosClasses _ -> compile subtable
         | SinglePos _ -> general

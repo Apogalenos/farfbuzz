@@ -219,9 +219,9 @@ module internal Unicode =
                 pairKey (uint32 (value >>> 42)) (uint32 ((value >>> 21) &&& 0x1FFFFFUL))))
             (Sealed.init UcdTables.dm2U64.Length (fun index -> uint32 (UcdTables.dm2U64[index] &&& 0x1FFFFFUL)))
 
-    /// <summary>The code points below U+10000 that are the second of some composition pair, one bit each: a second code point that is
+    /// <summary>The code points below U+10000 that are the second of some pair that composes, one bit each: a second code point that is
     /// not in it composes with nothing, whatever the first.</summary>
-    let private secondBits : ImmutableArray<uint64> = Sealed.lowSecondBits smallKeys wideKeys
+    let private secondBits : ImmutableArray<uint64> = Sealed.lowSecondBits smallKeys smallValues wideKeys wideValues
 
     /// <summary>Probes a composition hash table for a key.</summary>
     /// <param name="keys">The slots' keys.</param>

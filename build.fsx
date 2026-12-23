@@ -935,6 +935,7 @@ let benchDataFiles =
       "fonts", "NotoSansArmenian-Regular.ttf", $"{noto}/NotoSansArmenian/hinted/ttf/NotoSansArmenian-Regular.ttf", "720df88c332417a235b4d6209d14ec2e2bf4bfe2a954b7453d869ea593bfce1e"
       "fonts", "NotoSansThai-Regular.ttf", $"{noto}/NotoSansThai/hinted/ttf/NotoSansThai-Regular.ttf", "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
       "fonts", "NotoNaskhArabic-Regular.ttf", $"{noto}/NotoNaskhArabic/hinted/ttf/NotoNaskhArabic-Regular.ttf", "6f0a92031367b2f5a2078fe9d24f3433122b61a0bad57c423aad8f3c39aa2e6e"
+      "fonts", "NotoSansHebrew-Regular.ttf", $"{noto}/NotoSansHebrew/hinted/ttf/NotoSansHebrew-Regular.ttf", "cdefaf8efd47045f6820928eba84db5bed7557539328952b5f828315485e02ee"
       "fonts", "NotoSansSC-Regular.otf", $"{cjk}/SC/NotoSansSC-Regular.otf", "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9"
       "fonts", "NotoSansJP-Regular.otf", $"{cjk}/JP/NotoSansJP-Regular.otf", "dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073"
       "fonts", "NotoSansKR-Regular.otf", $"{cjk}/KR/NotoSansKR-Regular.otf", "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68"
@@ -952,14 +953,15 @@ let benchDataFiles =
       "udhr", "udhr_kor.xml", $"{udhr}/udhr_kor.xml", "1d2da9c033c6a662da4726e93e72b791a6a00a3d718361513aa40fb0b85795df"
       "udhr", "udhr_tha.xml", $"{udhr}/udhr_tha.xml", "4794405502643a3f60568df3d7e841465650c374d02ad3af9fde952e984200b1"
       "udhr", "udhr_khk.xml", $"{udhr}/udhr_khk.xml", "25cfa21379a01da753494304030772bb91215b619e77aed5f3638017b1e8ace6"
-      "udhr", "udhr_arb.xml", $"{udhr}/udhr_arb.xml", "a04e769170f8acaf9afe84b723e0a9865950cca9ec35e47b08da831a7e86dcec" ]
+      "udhr", "udhr_arb.xml", $"{udhr}/udhr_arb.xml", "a04e769170f8acaf9afe84b723e0a9865950cca9ec35e47b08da831a7e86dcec"
+      "udhr", "udhr_heb.xml", $"{udhr}/udhr_heb.xml", "0597afefe72eefa4975f6f6470750f3d4f05260836bf3bf492e7dcb274bf6717" ]
 
 /// <summary>The text file each UDHR file becomes, named after the language tag the benchmark pairs use.</summary>
 let benchDataTexts =
     [ "udhr_pol.xml", "pl-udhr.txt"; "udhr_nob.xml", "nb-udhr.txt"; "udhr_hun.xml", "hu-udhr.txt"; "udhr_rus.xml", "ru-udhr.txt"
       "udhr_ell_monotonic.xml", "el-udhr.txt"; "udhr_ell_polytonic.xml", "el-polyton-udhr.txt"; "udhr_kat.xml", "ka-udhr.txt"; "udhr_hye.xml", "hy-udhr.txt"; "udhr_cmn_hans.xml", "zh-udhr.txt"
       "udhr_jpn.xml", "ja-udhr.txt"; "udhr_kor.xml", "ko-udhr.txt"; "udhr_tha.xml", "th-udhr.txt"; "udhr_khk.xml", "mn-udhr.txt"
-      "udhr_arb.xml", "ar-udhr.txt" ]
+      "udhr_arb.xml", "ar-udhr.txt"; "udhr_heb.xml", "he-udhr.txt" ]
 
 /// <summary>The SHA-256 of a file, in lower-case hexadecimal.</summary>
 /// <param name="path">The file.</param>

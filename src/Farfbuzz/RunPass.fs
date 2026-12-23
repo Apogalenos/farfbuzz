@@ -640,6 +640,14 @@ type internal IGsubLookup =
     /// <param name="index">The first candidate index.</param>
     /// <returns>The first matching index, or the run length.</returns>
     abstract Scan: infos: ReadOnlySpan<GlyphInfo> * props: ReadOnlySpan<GlyphProps> * index: int -> int
+    /// <summary>Finds the next glyph as <see cref="Scan"/> does, passing over a glyph at which no ligature of a lookup of ligatures can start
+    /// because of the glyph after it. The ranges the ligatures tried there would owe are not marked, so the caller asks only when the run
+    /// does not produce unsafe-to-concat flags.</summary>
+    /// <param name="infos">The glyph infos.</param>
+    /// <param name="props">The glyph properties.</param>
+    /// <param name="index">The first candidate index.</param>
+    /// <returns>The first index at which the lookup may match, or the run length.</returns>
+    abstract ScanDropping: infos: ReadOnlySpan<GlyphInfo> * props: ReadOnlySpan<GlyphProps> * index: int -> int
     /// <summary>Tries the subtables on the glyph at an index, the first that matches deciding.</summary>
     /// <param name="infos">The glyph infos.</param>
     /// <param name="props">The glyph properties.</param>
@@ -974,8 +982,9 @@ type internal AttachOutcome =
 /// <summary>What the pair loops of the positioning kernel do at one glyph of a lookup whose pairs they classify without applying
 /// them, packed into one 64-bit value so that building and testing one costs no call: in the low bits whether the pair is unsafe to
 /// break, whether the attempt is an unsafe-to-concat hazard, and whether the pair is complex, one whose value records the
-/// classifier does not decode, which the kernel applies as the general loop does; above them the horizontal advance the glyph grows
-/// by, saturating. A glyph with none of the three flags is nothing.</summary>
+/// classifier does not decode, which the kernel applies as the general loop does; above them the gap, whether the glyph also moves by
+/// what its advance grows by, and the horizontal advance the glyph grows by, saturating. A glyph with none of the three flags is
+/// nothing.</summary>
 [<RequireQualifiedAccess>]
 module internal PairStep =
     /// <summary>The flag of a pair that is unsafe to break.</summary>
@@ -990,9 +999,13 @@ module internal PairStep =
     [<Literal>]
     let Complex = 4L
 
+    /// <summary>The flag of a pair whose first glyph moves by the advance it grows by, the kerning of right-to-left text.</summary>
+    [<Literal>]
+    let Placed = 256L
+
     /// <summary>The number of bits the advance is shifted by.</summary>
     [<Literal>]
-    let Shift = 8
+    let Shift = 9
 
     /// <summary>The step of a glyph with nothing to do.</summary>
     [<Literal>]
@@ -1029,6 +1042,12 @@ module internal PairStep =
     let inline isBroken (step: int64) =
         step &&& Broken <> 0L
 
+    /// <summary>Whether a step moves the first glyph by the advance it adds.</summary>
+    /// <param name="step">The step.</param>
+    /// <returns>True when the horizontal offset grows by the advance.</returns>
+    let inline isPlaced (step: int64) =
+        step &&& Placed <> 0L
+
     /// <summary>Whether a step is an unsafe-to-concat hazard.</summary>
     /// <param name="step">The step.</param>
     /// <returns>True when the attempt is a hazard.</returns>
@@ -1064,7 +1083,8 @@ module internal PairStep =
 [<NoComparison; NoEquality>]
 type internal PairTable =
     { Kind: int
-      Plain: bool // the records are one horizontal advance for the first glyph and nothing else
+      Plain: bool // the records are one horizontal advance for the first glyph and nothing else, or that and the same placement
+      Placed: bool // plain records that move the first glyph by the advance they add, the kerning of right-to-left text
       Cover: ImmutableArray<uint16> // format 1: the coverage's direct table; format 2: the class of each covered first glyph, or one of the two markers
       Keys: ImmutableArray<uint32> // format 1: the open-addressed pair keys
       Slots: ImmutableArray<int> // format 1: the record number of each key

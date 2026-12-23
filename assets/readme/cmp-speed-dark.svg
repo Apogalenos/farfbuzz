@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 992" width="880" height="992" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1046" width="880" height="1046" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif">
 <title id="t">Time to shape each text once</title>
-<desc id="d">Gulzar, Persian prose: Farfbuzz 319.12 ms, HarfBuzz 15.1.0 1.15 s, Farfbuzz time divided by HarfBuzz time 0.28, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.08; Gulzar, Persian words: Farfbuzz 336.94 ms, HarfBuzz 15.1.0 862.10 ms, Farfbuzz time divided by HarfBuzz time 0.39, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.12; Amiri, Persian prose: Farfbuzz 27.04 ms, HarfBuzz 15.1.0 64.89 ms, Farfbuzz time divided by HarfBuzz time 0.42, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.46; Roboto, Greek polytonic: Farfbuzz 704.50 µs, HarfBuzz 15.1.0 1.36 ms, Farfbuzz time divided by HarfBuzz time 0.52, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.47; Roboto, Mongolian Cyrillic: Farfbuzz 532.23 µs, HarfBuzz 15.1.0 987.23 µs, Farfbuzz time divided by HarfBuzz time 0.54, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.47; Roboto, Russian: Farfbuzz 604.20 µs, HarfBuzz 15.1.0 1.06 ms, Farfbuzz time divided by HarfBuzz time 0.57, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.47; Nastaliq, Persian prose: Farfbuzz 51.15 ms, HarfBuzz 15.1.0 86.21 ms, Farfbuzz time divided by HarfBuzz time 0.59, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.28; Roboto, Greek: Farfbuzz 656.53 µs, HarfBuzz 15.1.0 1.12 ms, Farfbuzz time divided by HarfBuzz time 0.59, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.50; Roboto, English words: Farfbuzz 8.80 ms, HarfBuzz 15.1.0 14.20 ms, Farfbuzz time divided by HarfBuzz time 0.62, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.39; Roboto, Polish: Farfbuzz 525.35 µs, HarfBuzz 15.1.0 797.47 µs, Farfbuzz time divided by HarfBuzz time 0.66, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.26; Roboto, Hungarian: Farfbuzz 643.44 µs, HarfBuzz 15.1.0 894.03 µs, Farfbuzz time divided by HarfBuzz time 0.72, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.29; Roboto, English prose: Farfbuzz 5.17 ms, HarfBuzz 15.1.0 6.97 ms, Farfbuzz time divided by HarfBuzz time 0.74, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.33; Roboto, Norwegian: Farfbuzz 623.98 µs, HarfBuzz 15.1.0 799.32 µs, Farfbuzz time divided by HarfBuzz time 0.78, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.29; Source Serif variable: Farfbuzz 80.74 ms, HarfBuzz 15.1.0 98.95 ms, Farfbuzz time divided by HarfBuzz time 0.82, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.73; Noto Sans Georgian: Farfbuzz 984.33 µs, HarfBuzz 15.1.0 1.03 ms, Farfbuzz time divided by HarfBuzz time 0.95, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.76; Marck Script, Russian cursive: Farfbuzz 541.59 µs, HarfBuzz 15.1.0 561.29 µs, Farfbuzz time divided by HarfBuzz time 0.96, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.84; Noto Sans JP, Japanese: Farfbuzz 346.09 µs, HarfBuzz 15.1.0 339.24 µs, Farfbuzz time divided by HarfBuzz time 1.02, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.20; Noto Sans SC, Chinese: Farfbuzz 215.72 µs, HarfBuzz 15.1.0 205.84 µs, Farfbuzz time divided by HarfBuzz time 1.05, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.12; Noto Sans KR, Korean: Farfbuzz 775.26 µs, HarfBuzz 15.1.0 696.23 µs, Farfbuzz time divided by HarfBuzz time 1.11, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.22; Nastaliq, Persian words: Farfbuzz 127.91 ms, HarfBuzz 15.1.0 112.84 ms, Farfbuzz time divided by HarfBuzz time 1.13, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.66; Noto Sans Thai: Farfbuzz 1.81 ms, HarfBuzz 15.1.0 1.47 ms, Farfbuzz time divided by HarfBuzz time 1.23, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.45; Noto Sans Armenian: Farfbuzz 1.23 ms, HarfBuzz 15.1.0 983.22 µs, Farfbuzz time divided by HarfBuzz time 1.25, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.31; Noto Sans Devanagari: Farfbuzz 46.57 ms, HarfBuzz 15.1.0 34.46 ms, Farfbuzz time divided by HarfBuzz time 1.35, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.38; Noto Sans Duployan: Farfbuzz 3.26 s, HarfBuzz 15.1.0 2.31 s, Farfbuzz time divided by HarfBuzz time 1.41, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.72; Noto Naskh Arabic: Farfbuzz 2.57 ms, HarfBuzz 15.1.0 1.66 ms, Farfbuzz time divided by HarfBuzz time 1.55, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.89. Lower is better; the faster result of each comparison is highlighted.</desc>
-<clipPath id="c"><rect width="880" height="992" rx="18"/></clipPath>
-<g clip-path="url(#c)"><rect width="880" height="992" fill="#1c1c1e"/>
+<desc id="d">Gulzar, Persian prose: Farfbuzz 319.12 ms, HarfBuzz 15.1.0 1.15 s, Farfbuzz time divided by HarfBuzz time 0.28, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.08; Gulzar, Persian words: Farfbuzz 336.94 ms, HarfBuzz 15.1.0 862.10 ms, Farfbuzz time divided by HarfBuzz time 0.39, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.12; Amiri, Persian prose: Farfbuzz 27.04 ms, HarfBuzz 15.1.0 64.89 ms, Farfbuzz time divided by HarfBuzz time 0.42, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.46; Roboto, Greek polytonic: Farfbuzz 704.50 µs, HarfBuzz 15.1.0 1.36 ms, Farfbuzz time divided by HarfBuzz time 0.52, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.47; Roboto, Mongolian Cyrillic: Farfbuzz 532.23 µs, HarfBuzz 15.1.0 987.23 µs, Farfbuzz time divided by HarfBuzz time 0.54, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.47; Roboto, Russian: Farfbuzz 604.20 µs, HarfBuzz 15.1.0 1.06 ms, Farfbuzz time divided by HarfBuzz time 0.57, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.47; Nastaliq, Persian prose: Farfbuzz 51.15 ms, HarfBuzz 15.1.0 86.21 ms, Farfbuzz time divided by HarfBuzz time 0.59, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.28; Roboto, Greek: Farfbuzz 656.53 µs, HarfBuzz 15.1.0 1.12 ms, Farfbuzz time divided by HarfBuzz time 0.59, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.50; Roboto, English words: Farfbuzz 8.80 ms, HarfBuzz 15.1.0 14.20 ms, Farfbuzz time divided by HarfBuzz time 0.62, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.39; Roboto, Polish: Farfbuzz 525.35 µs, HarfBuzz 15.1.0 797.47 µs, Farfbuzz time divided by HarfBuzz time 0.66, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.26; Roboto, Hungarian: Farfbuzz 643.44 µs, HarfBuzz 15.1.0 894.03 µs, Farfbuzz time divided by HarfBuzz time 0.72, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.29; Noto Sans Hebrew: Farfbuzz 448.28 µs, HarfBuzz 15.1.0 623.62 µs, Farfbuzz time divided by HarfBuzz time 0.72, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.73; Roboto, English prose: Farfbuzz 5.17 ms, HarfBuzz 15.1.0 6.97 ms, Farfbuzz time divided by HarfBuzz time 0.74, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.33; Roboto, Norwegian: Farfbuzz 623.98 µs, HarfBuzz 15.1.0 799.32 µs, Farfbuzz time divided by HarfBuzz time 0.78, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.29; Source Serif variable: Farfbuzz 80.74 ms, HarfBuzz 15.1.0 98.95 ms, Farfbuzz time divided by HarfBuzz time 0.82, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.73; Noto Sans Georgian: Farfbuzz 984.33 µs, HarfBuzz 15.1.0 1.03 ms, Farfbuzz time divided by HarfBuzz time 0.95, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.76; Marck Script, Russian cursive: Farfbuzz 541.59 µs, HarfBuzz 15.1.0 561.29 µs, Farfbuzz time divided by HarfBuzz time 0.96, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.84; Noto Sans JP, Japanese: Farfbuzz 346.09 µs, HarfBuzz 15.1.0 339.24 µs, Farfbuzz time divided by HarfBuzz time 1.02, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.20; Noto Sans SC, Chinese: Farfbuzz 215.72 µs, HarfBuzz 15.1.0 205.84 µs, Farfbuzz time divided by HarfBuzz time 1.05, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.12; Noto Sans KR, Korean: Farfbuzz 775.26 µs, HarfBuzz 15.1.0 696.23 µs, Farfbuzz time divided by HarfBuzz time 1.11, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.22; Nastaliq, Persian words: Farfbuzz 127.91 ms, HarfBuzz 15.1.0 112.84 ms, Farfbuzz time divided by HarfBuzz time 1.13, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.66; Noto Sans Thai: Farfbuzz 1.81 ms, HarfBuzz 15.1.0 1.47 ms, Farfbuzz time divided by HarfBuzz time 1.23, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.45; Noto Sans Armenian: Farfbuzz 1.23 ms, HarfBuzz 15.1.0 983.22 µs, Farfbuzz time divided by HarfBuzz time 1.25, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.31; Noto Sans Devanagari: Farfbuzz 46.57 ms, HarfBuzz 15.1.0 34.46 ms, Farfbuzz time divided by HarfBuzz time 1.35, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.38; Noto Sans Duployan: Farfbuzz 3.26 s, HarfBuzz 15.1.0 2.31 s, Farfbuzz time divided by HarfBuzz time 1.41, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 0.72; Noto Naskh Arabic: Farfbuzz 2.57 ms, HarfBuzz 15.1.0 1.66 ms, Farfbuzz time divided by HarfBuzz time 1.55, on NativeAOT Farfbuzz time divided by HarfBuzzSharp 14.4.0 time 1.89. Lower is better; the faster result of each comparison is highlighted.</desc>
+<clipPath id="c"><rect width="880" height="1046" rx="18"/></clipPath>
+<g clip-path="url(#c)"><rect width="880" height="1046" fill="#1c1c1e"/>
 <rect width="880" height="58" fill="#2c2c2e"/>
 <text x="18" y="33.5" font-size="13" font-weight="700" fill="#a1a1a6" text-anchor="start" letter-spacing="0.2">Text and font</text>
 <text x="354" y="24.5" font-size="13" font-weight="700" fill="#a1a1a6" text-anchor="end" letter-spacing="0.2">Farfbuzz</text>
@@ -79,90 +79,97 @@
 <rect x="619.5" y="423.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="440.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.72×</text>
 <rect x="817.5" y="423.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="440.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.29×</text>
 <rect x="0" y="454" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="476.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Roboto, English prose</text>
-<rect x="293.7" y="459.5" width="70.3" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="476.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">5.17 ms</text>
-<text x="494" y="476.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">6.97 ms</text>
-<rect x="619.5" y="459.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="476.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.74×</text>
-<rect x="817.5" y="459.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="476.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.33×</text>
+<text x="18" y="476.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Hebrew</text>
+<rect x="277.9" y="459.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="476.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">448.28 µs</text>
+<text x="494" y="476.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">623.62 µs</text>
+<rect x="619.5" y="459.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="476.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.72×</text>
+<rect x="817.5" y="459.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="476.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.73×</text>
 <rect x="0" y="490" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="512.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Roboto, Norwegian</text>
-<rect x="277.9" y="495.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="512.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">623.98 µs</text>
-<text x="494" y="512.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">799.32 µs</text>
-<rect x="619.5" y="495.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="512.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.78×</text>
-<rect x="817.5" y="495.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="512.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.29×</text>
+<text x="18" y="512.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Roboto, English prose</text>
+<rect x="293.7" y="495.5" width="70.3" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="512.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">5.17 ms</text>
+<text x="494" y="512.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">6.97 ms</text>
+<rect x="619.5" y="495.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="512.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.74×</text>
+<rect x="817.5" y="495.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="512.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.33×</text>
 <rect x="0" y="526" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="548.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Source Serif variable</text>
-<rect x="285.8" y="531.5" width="78.2" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="548.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">80.74 ms</text>
-<text x="494" y="548.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">98.95 ms</text>
-<rect x="619.5" y="531.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="548.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.82×</text>
-<rect x="817.5" y="531.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="548.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.73×</text>
+<text x="18" y="548.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Roboto, Norwegian</text>
+<rect x="277.9" y="531.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="548.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">623.98 µs</text>
+<text x="494" y="548.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">799.32 µs</text>
+<rect x="619.5" y="531.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="548.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.78×</text>
+<rect x="817.5" y="531.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="548.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.29×</text>
 <rect x="0" y="562" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="584.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Georgian</text>
-<rect x="277.9" y="567.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="584.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">984.33 µs</text>
-<text x="494" y="584.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.03 ms</text>
-<rect x="619.5" y="567.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="584.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.95×</text>
-<rect x="817.5" y="567.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="584.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.76×</text>
+<text x="18" y="584.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Source Serif variable</text>
+<rect x="285.8" y="567.5" width="78.2" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="584.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">80.74 ms</text>
+<text x="494" y="584.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">98.95 ms</text>
+<rect x="619.5" y="567.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="584.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.82×</text>
+<rect x="817.5" y="567.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="584.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.73×</text>
 <rect x="0" y="598" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="620.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Marck Script, Russian cursive</text>
-<rect x="277.9" y="603.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="620.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">541.59 µs</text>
-<text x="494" y="620.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">561.29 µs</text>
-<rect x="619.5" y="603.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="620.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.96×</text>
-<rect x="817.5" y="603.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="620.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.84×</text>
+<text x="18" y="620.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Georgian</text>
+<rect x="277.9" y="603.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="620.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">984.33 µs</text>
+<text x="494" y="620.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.03 ms</text>
+<rect x="619.5" y="603.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="620.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.95×</text>
+<rect x="817.5" y="603.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="620.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.76×</text>
 <rect x="0" y="634" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="656.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans JP, Japanese</text>
-<text x="354" y="656.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">346.09 µs</text>
-<rect x="417.9" y="639.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="656.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">339.24 µs</text>
-<text x="664" y="656.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.02×</text>
-<text x="862" y="656.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.20×</text>
+<text x="18" y="656.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Marck Script, Russian cursive</text>
+<rect x="277.9" y="639.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="354" y="656.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">541.59 µs</text>
+<text x="494" y="656.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">561.29 µs</text>
+<rect x="619.5" y="639.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="664" y="656.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.96×</text>
+<rect x="817.5" y="639.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="656.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.84×</text>
 <rect x="0" y="670" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="692.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans SC, Chinese</text>
-<text x="354" y="692.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">215.72 µs</text>
-<rect x="417.9" y="675.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="692.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">205.84 µs</text>
-<text x="664" y="692.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.05×</text>
-<text x="862" y="692.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.12×</text>
+<text x="18" y="692.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans JP, Japanese</text>
+<text x="354" y="692.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">346.09 µs</text>
+<rect x="417.9" y="675.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="692.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">339.24 µs</text>
+<text x="664" y="692.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.02×</text>
+<text x="862" y="692.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.20×</text>
 <rect x="0" y="706" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="728.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans KR, Korean</text>
-<text x="354" y="728.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">775.26 µs</text>
-<rect x="417.9" y="711.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="728.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">696.23 µs</text>
-<text x="664" y="728.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.11×</text>
-<text x="862" y="728.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.22×</text>
+<text x="18" y="728.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans SC, Chinese</text>
+<text x="354" y="728.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">215.72 µs</text>
+<rect x="417.9" y="711.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="728.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">205.84 µs</text>
+<text x="664" y="728.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.05×</text>
+<text x="862" y="728.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.12×</text>
 <rect x="0" y="742" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="764.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Nastaliq, Persian words</text>
-<text x="354" y="764.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">127.91 ms</text>
-<rect x="417.9" y="747.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="764.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">112.84 ms</text>
-<text x="664" y="764.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.13×</text>
-<rect x="817.5" y="747.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="764.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.66×</text>
+<text x="18" y="764.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans KR, Korean</text>
+<text x="354" y="764.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">775.26 µs</text>
+<rect x="417.9" y="747.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="764.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">696.23 µs</text>
+<text x="664" y="764.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.11×</text>
+<text x="862" y="764.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.22×</text>
 <rect x="0" y="778" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="800.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Thai</text>
-<text x="354" y="800.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.81 ms</text>
-<rect x="433.7" y="783.5" width="70.3" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="800.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">1.47 ms</text>
-<text x="664" y="800.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.23×</text>
-<text x="862" y="800.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.45×</text>
+<text x="18" y="800.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Nastaliq, Persian words</text>
+<text x="354" y="800.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">127.91 ms</text>
+<rect x="417.9" y="783.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="800.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">112.84 ms</text>
+<text x="664" y="800.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.13×</text>
+<rect x="817.5" y="783.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="800.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.66×</text>
 <rect x="0" y="814" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="836.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Armenian</text>
-<text x="354" y="836.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.23 ms</text>
-<rect x="417.9" y="819.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="836.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">983.22 µs</text>
-<text x="664" y="836.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.25×</text>
-<text x="862" y="836.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.31×</text>
+<text x="18" y="836.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Thai</text>
+<text x="354" y="836.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.81 ms</text>
+<rect x="433.7" y="819.5" width="70.3" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="836.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">1.47 ms</text>
+<text x="664" y="836.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.23×</text>
+<text x="862" y="836.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.45×</text>
 <rect x="0" y="850" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="872.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Devanagari</text>
-<text x="354" y="872.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">46.57 ms</text>
-<rect x="425.8" y="855.5" width="78.2" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="872.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">34.46 ms</text>
-<text x="664" y="872.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.35×</text>
-<text x="862" y="872.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.38×</text>
+<text x="18" y="872.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Armenian</text>
+<text x="354" y="872.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.23 ms</text>
+<rect x="417.9" y="855.5" width="86.1" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="872.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">983.22 µs</text>
+<text x="664" y="872.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.25×</text>
+<text x="862" y="872.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.31×</text>
 <rect x="0" y="886" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="908.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Duployan</text>
-<text x="354" y="908.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">3.26 s</text>
-<rect x="441.6" y="891.5" width="62.4" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="908.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">2.31 s</text>
-<text x="664" y="908.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.41×</text>
-<rect x="817.5" y="891.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="908.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.72×</text>
+<text x="18" y="908.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Devanagari</text>
+<text x="354" y="908.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">46.57 ms</text>
+<rect x="425.8" y="891.5" width="78.2" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="908.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">34.46 ms</text>
+<text x="664" y="908.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.35×</text>
+<text x="862" y="908.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.38×</text>
 <rect x="0" y="922" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="944.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Naskh Arabic</text>
-<text x="354" y="944.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">2.57 ms</text>
-<rect x="433.7" y="927.5" width="70.3" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="944.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">1.66 ms</text>
-<text x="664" y="944.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.55×</text>
-<text x="862" y="944.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.89×</text>
+<text x="18" y="944.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Sans Duployan</text>
+<text x="354" y="944.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">3.26 s</text>
+<rect x="441.6" y="927.5" width="62.4" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="944.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">2.31 s</text>
+<text x="664" y="944.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.41×</text>
+<rect x="817.5" y="927.5" width="54.5" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="862" y="944.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">0.72×</text>
 <rect x="0" y="958" width="880" height="1" fill="#3a3a3c"/>
-<text x="18" y="979" font-size="12" font-weight="400" fill="#a1a1a6" text-anchor="start">Lower is better. Highlighted: the faster time of each row, and every ratio below 1× (Farfbuzz takes less time).</text>
+<text x="18" y="980.5" font-size="14" font-weight="600" fill="#f5f5f7" text-anchor="start">Noto Naskh Arabic</text>
+<text x="354" y="980.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">2.57 ms</text>
+<rect x="433.7" y="963.5" width="70.3" height="24" rx="12" fill="#8F7BFF" fill-opacity="0.18"/><text x="494" y="980.5" font-size="14" font-weight="700" fill="#8F7BFF" text-anchor="end">1.66 ms</text>
+<text x="664" y="980.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.55×</text>
+<text x="862" y="980.5" font-size="14" font-weight="400" fill="#f5f5f7" text-anchor="end">1.89×</text>
+<rect x="0" y="994" width="880" height="1" fill="#3a3a3c"/>
+<text x="18" y="1015" font-size="12" font-weight="400" fill="#a1a1a6" text-anchor="start">Lower is better. Highlighted: the faster time of each row, and every ratio below 1× (Farfbuzz takes less time).</text>
+<text x="18" y="1033" font-size="12" font-weight="400" fill="#a1a1a6" text-anchor="start">Measured on Farfbuzz 1.0.0; Hebrew on 1.0.1.</text>
 </g>
 </svg>

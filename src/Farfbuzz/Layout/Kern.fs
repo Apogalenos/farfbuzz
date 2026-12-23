@@ -465,3 +465,43 @@ module internal Kern =
     /// <returns>The kerned run.</returns>
     let applyKernOwned (plan: OtShapePlan) (font: Font) (run: GlyphRun) =
         applyKernWith true plan font run
+
+    /// <summary>Whether the legacy kern table of a font holds nothing but pair subtables along the stream, which write the positions and the flags
+    /// of the glyphs where they are and attach no glyph.</summary>
+    /// <param name="font">The font.</param>
+    /// <returns>True when no subtable is a state machine or kerns across the stream.</returns>
+    let isPairsOnly (font: Font) =
+        let kern = font.Ot.Kern.Value
+        not kern.HasStateMachine && not kern.HasCrossStream
+
+    /// <summary>Applies a legacy kern table of pairs to a horizontal backward run the caller has already reversed, <c>hb_ot_layout_kern</c>
+    /// between its two reversals, on infos, properties and positions the caller made in this call and shares with no one, which the pairs
+    /// write in place.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="font">The font, whose table <see cref="isPairsOnly"/> holds of.</param>
+    /// <param name="run">The reversed run.</param>
+    /// <returns>The kerned run, still reversed, in the same arrays; it did not succeed when the operations ran out.</returns>
+    let applyReversedOwned (plan: OtShapePlan) (font: Font) (run: GlyphRun) =
+        let kern = font.Ot.Kern.Value
+        match kern.HasData with
+        | false -> run
+        | true ->
+            match run.Flags &&& BufferFlags.ProduceUnsafeToConcat = BufferFlags.Default with
+            | true -> ()
+            | false -> Sealed.markConcatOwned run.Infos
+            applyFrom true plan font true run.SegmentProperties.Direction kern.Subtables 0 false run
+
+    /// <summary>Applies a legacy kern table of pairs to a horizontal run, <c>hb_ot_layout_kern</c>, on infos, properties and positions the caller
+    /// made in this call and shares with no one: the reversals of a backward run and the pairs write them in place.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="font">The font, whose table <see cref="isPairsOnly"/> holds of.</param>
+    /// <param name="run">The run.</param>
+    /// <returns>The kerned run, in the same arrays; it did not succeed when the operations ran out.</returns>
+    let applyPairsInPlace (plan: OtShapePlan) (font: Font) (run: GlyphRun) =
+        match Direction.isBackward run.SegmentProperties.Direction with
+        | false -> applyKernOwned plan font run
+        | true ->
+            Sealed.reverseOwned run.Infos run.Props run.Positions
+            let kerned = applyReversedOwned plan font run
+            Sealed.reverseOwned kerned.Infos kerned.Props kerned.Positions
+            kerned

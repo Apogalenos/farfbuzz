@@ -104,6 +104,29 @@ module internal Engine =
             | true -> index
             | false -> scanCovered covered lookupMask lookupProps gdef infos props (index + 1)
 
+    /// <summary>Finds the next glyph a lookup of ligatures may apply at, <see cref="scanCovered"/> passing over the glyphs at which no ligature
+    /// can start: the second component of a ligature is the first glyph after the current one the lookup does not skip, so none starts
+    /// at the last glyph, nor at one whose next glyph is not skipped and is no ligature's second component.</summary>
+    /// <param name="covered">The bit set of the covered glyphs.</param>
+    /// <param name="seconds">The bit set of the second components, <see cref="LookupGlyphs.secondComponents"/>.</param>
+    /// <param name="matcher">The input matcher of the lookup.</param>
+    /// <param name="gdef">The GDEF.</param>
+    /// <param name="infos">The glyph infos.</param>
+    /// <param name="props">The glyph properties.</param>
+    /// <param name="index">The first candidate index.</param>
+    /// <returns>The first index a ligature may start at, or the run length.</returns>
+    [<TailCall; MethodImpl(MethodImplOptions.NoInlining)>]
+    let rec private scanLigatures (covered: ImmutableArray<uint64>) (seconds: ImmutableArray<uint64>) (matcher: Matcher) gdef (infos: ReadOnlySpan<GlyphInfo>) (props: ReadOnlySpan<GlyphProps>) index =
+        match index + 1 < infos.Length with
+        | false -> infos.Length
+        | true ->
+            match ChainSets.contains covered infos[index].Codepoint
+                  && infos[index].Mask &&& matcher.Mask <> 0u
+                  && (ChainSets.contains seconds infos[index + 1].Codepoint || Matching.maySkip matcher gdef infos[index + 1] props[index + 1] <> SkipVerdict.SkipNo)
+                  && Matching.checkGlyphProperty gdef infos[index].Codepoint props[index].GlyphClass matcher.LookupProps with
+            | true -> index
+            | false -> scanLigatures covered seconds matcher gdef infos props (index + 1)
+
     /// <summary>Builds the properties of one multiple-substitution component,
     /// <c>output_glyph_for_component</c>.</summary>
     /// <param name="gdef">The GDEF.</param>
@@ -462,6 +485,15 @@ module internal Engine =
         | true -> sets[position]
         | false -> ImmutableArray.Empty
 
+    /// <summary>The dense sets of one subtable.</summary>
+    /// <param name="chains">The dense sets of each subtable, or nothing.</param>
+    /// <param name="position">The subtable's position in the lookup.</param>
+    /// <returns>The sets, or none for a subtable without them.</returns>
+    let private chainsAt (chains: ImmutableArray<ChainSets voption>) position =
+        match position < chains.Length with
+        | true -> chains[position]
+        | false -> ValueNone
+
     /// <summary>The outcome of one context or chained-context subtable on the glyph at an index.</summary>
     /// <param name="gdef">The GDEF.</param>
     /// <param name="inputMatcher">The input matcher.</param>
@@ -483,7 +515,7 @@ module internal Engine =
         match subtable with
         | SubstContext rules -> ContextApply.matchContext rules (indexesAt sets position) useDigest gdef inputMatcher contextMatcher infos props outInfos outProps outInfos.Length index positions
         | SubstChainContext rules ->
-            match rules, (match position < chains.Length with | true -> chains[position] | false -> ValueNone) with
+            match rules, chainsAt chains position with
             | ChainCoverageRule (_, _, _, records), ValueSome sets -> ContextApply.matchChainDenseShared sets records inputMatcher contextMatcher gdef infos props outInfos outProps outInfos.Length index positions share
             | _, _ -> ContextApply.matchChain rules (indexesAt sets position) useDigest gdef inputMatcher contextMatcher infos props outInfos outProps outInfos.Length index positions
         | SingleDelta _ | SingleList _ | Multiple _ | Alternate _ | LigatureSubst _ | ReverseChainSingle _ | SubstPending _ ->
@@ -507,7 +539,7 @@ module internal Engine =
     /// <param name="positions">The positions buffer holding the share.</param>
     /// <returns>True when the subtable cannot match.</returns>
     let private subtableCannotMatch (heads: ContextApply.VisitHeads) (share: ContextApply.VisitShare) gdef inputMatcher contextMatcher (chains: ImmutableArray<ChainSets voption>) subtable position (infos: ReadOnlySpan<GlyphInfo>) (props: ReadOnlySpan<GlyphProps>) (outInfos: ReadOnlySpan<GlyphInfo>) (outProps: ReadOnlySpan<GlyphProps>) index (positions: Span<int>) =
-        match subtable, (match position < chains.Length with | true -> chains[position] | false -> ValueNone) with
+        match subtable, chainsAt chains position with
         | SubstChainContext (ChainCoverageRule _), ValueSome sets -> ContextApply.chainDenseCannotMatchShared heads share sets inputMatcher contextMatcher gdef infos props outInfos outProps index positions
         | _, _ -> false
 
@@ -859,6 +891,12 @@ module internal Engine =
                 match this.ExactScan with
                 | true -> scanCovered this.Covered this.LookupMask this.LookupProps this.Gdef infos props index
                 | false -> scanForward this.LookupDigest this.LookupMask this.LookupProps this.Gdef infos props index
+
+            member this.ScanDropping (infos, props, index) =
+                match this.ExactScan, this.Indexes.Seconds.IsEmpty with
+                | true, false -> scanLigatures this.Covered this.Indexes.Seconds this.InputMatcher this.Gdef infos props index
+                | true, true -> scanCovered this.Covered this.LookupMask this.LookupProps this.Gdef infos props index
+                | false, _ -> scanForward this.LookupDigest this.LookupMask this.LookupProps this.Gdef infos props index
 
             member this.Try (infos, props, index, randomState) =
                 trySubtables this.Gdef this.HasGlyphClasses this.LookupMask this.Random this.Subtables 0 infos props index randomState
@@ -2033,27 +2071,55 @@ module internal Engine =
     /// <param name="gdef">The GDEF.</param>
     /// <param name="inputMatcher">The input matcher.</param>
     /// <param name="contextMatcher">The context matcher.</param>
+    /// <param name="chains">The dense sets of the lookup's chained-context subtables, empty for none.</param>
     /// <param name="sets">The indexes of the rule sets of each subtable, or nothing to match every rule in turn and tell what the failed ones owe.</param>
     /// <param name="subtable">The subtable.</param>
     /// <param name="position">The subtable's position in the lookup.</param>
     /// <param name="infos">The glyph infos.</param>
     /// <param name="props">The glyph properties.</param>
     /// <param name="index">The glyph's index.</param>
-    /// <param name="positions">The buffer a match fills with its input positions.</param>
+    /// <param name="positions">The buffer a match fills with its input positions, and the share after them.</param>
+    /// <param name="share">The share of the visit, <see cref="ContextApply.shareVisit"/>.</param>
     /// <returns>The outcome.</returns>
-    let private posContextSubtableOutcome gdef inputMatcher contextMatcher sets subtable position (infos: ReadOnlySpan<GlyphInfo>) (props: ReadOnlySpan<GlyphProps>) index (positions: Span<int>) =
+    let private posContextSubtableOutcome gdef inputMatcher contextMatcher chains sets subtable position (infos: ReadOnlySpan<GlyphInfo>) (props: ReadOnlySpan<GlyphProps>) index (positions: Span<int>) (share: ContextApply.VisitShare) =
         let useDigest = position < CachedSubtables
         match subtable with
         | PosContext rules -> ContextApply.matchContext rules (indexesAt sets position) useDigest gdef inputMatcher contextMatcher infos props infos props index index positions
-        | PosChainContext rules -> ContextApply.matchChain rules (indexesAt sets position) useDigest gdef inputMatcher contextMatcher infos props infos props index index positions
+        | PosChainContext rules ->
+            match rules, chainsAt chains position with
+            | ChainCoverageRule (_, _, _, records), ValueSome dense -> ContextApply.matchChainDenseShared dense records inputMatcher contextMatcher gdef infos props infos props index index positions share
+            | _, _ -> ContextApply.matchChain rules (indexesAt sets position) useDigest gdef inputMatcher contextMatcher infos props infos props index index positions
         | SinglePos _ | PairPosGlyphs _ | PairPosClasses _ | CursivePos _ | MarkBasePos _ | MarkLigPos _ | MarkMarkPos _ | PosPending _ ->
             ContextOutcome(false, false, 0, 0, ImmutableArray.Empty, 0, 0, FlagBounds.none, -1)
 
-    /// <summary>Tries the context subtables of a GPOS lookup on the glyph at an index in turn, accumulating the ranges the
-    /// subtables that failed owe, as <see cref="tryContextSubtables"/> does for GSUB.</summary>
+    /// <summary>Whether one context subtable of a GPOS lookup cannot match at a glyph, as <see cref="subtableCannotMatch"/> tells for
+    /// GSUB.</summary>
+    /// <param name="heads">The first steps of the walks at this glyph, <see cref="ContextApply.visitHeads"/>.</param>
+    /// <param name="share">The share of the visit, empty when the lookup has none.</param>
     /// <param name="gdef">The GDEF.</param>
     /// <param name="inputMatcher">The input matcher.</param>
     /// <param name="contextMatcher">The context matcher.</param>
+    /// <param name="chains">The dense sets of the lookup's chained-context subtables, empty for none.</param>
+    /// <param name="position">The subtable's position in the lookup.</param>
+    /// <param name="infos">The glyph infos.</param>
+    /// <param name="props">The glyph properties.</param>
+    /// <param name="index">The glyph's index.</param>
+    /// <param name="positions">The positions buffer holding the share.</param>
+    /// <returns>True when the subtable cannot match.</returns>
+    let private posSubtableCannotMatch (heads: ContextApply.VisitHeads) (share: ContextApply.VisitShare) gdef inputMatcher contextMatcher chains position (infos: ReadOnlySpan<GlyphInfo>) (props: ReadOnlySpan<GlyphProps>) index (positions: Span<int>) =
+        match chainsAt chains position with
+        | ValueSome dense -> ContextApply.chainDenseCannotMatchShared heads share dense inputMatcher contextMatcher gdef infos props (infos.Slice(0, index)) (props.Slice(0, index)) index positions
+        | ValueNone -> false
+
+    /// <summary>Tries the context subtables of a GPOS lookup on the glyph at an index in turn, accumulating the ranges the
+    /// subtables that failed owe, as <see cref="tryContextSubtables"/> does for GSUB.</summary>
+    /// <param name="dropping">Whether a subtable that cannot match is passed over and the ranges the failed subtables owe are dropped.</param>
+    /// <param name="heads">The first steps of the walks at this glyph, when the subtables that cannot match are passed over.</param>
+    /// <param name="share">The share of the visit.</param>
+    /// <param name="gdef">The GDEF.</param>
+    /// <param name="inputMatcher">The input matcher.</param>
+    /// <param name="contextMatcher">The context matcher.</param>
+    /// <param name="chains">The dense sets of the lookup's chained-context subtables, empty for none.</param>
     /// <param name="sets">The indexes of the rule sets of each subtable, or nothing to match every rule in turn and tell what the failed ones owe.</param>
     /// <param name="subtables">The lookup's subtables.</param>
     /// <param name="subtable">The next subtable.</param>
@@ -2064,18 +2130,18 @@ module internal Engine =
     /// <param name="owed">The ranges the subtables that failed owe.</param>
     /// <returns>The outcome of the first subtable that matches, or a miss holding the ranges owed.</returns>
     [<TailCall>]
-    let rec private tryPosContextSubtables gdef inputMatcher contextMatcher sets (subtables: ImmutableArray<SubtableAccel<PosSubtable>>) subtable (infos: ReadOnlySpan<GlyphInfo>) (props: ReadOnlySpan<GlyphProps>) index (positions: Span<int>) owed =
+    let rec private tryPosContextSubtables dropping heads share gdef inputMatcher contextMatcher chains sets (subtables: ImmutableArray<SubtableAccel<PosSubtable>>) subtable (infos: ReadOnlySpan<GlyphInfo>) (props: ReadOnlySpan<GlyphProps>) index (positions: Span<int>) owed =
         match subtable < subtables.Length with
         | false -> ContextOutcome(false, false, 0, 0, ImmutableArray.Empty, 0, 0, owed, -1)
         | true ->
             let accel = subtables[subtable]
-            match Digest.mayHave infos[index].Codepoint accel.SubtableDigest with
-            | false -> tryPosContextSubtables gdef inputMatcher contextMatcher sets subtables (subtable + 1) infos props index positions owed
+            match Digest.mayHave infos[index].Codepoint accel.SubtableDigest && not (dropping && posSubtableCannotMatch heads share gdef inputMatcher contextMatcher chains subtable infos props index positions) with
+            | false -> tryPosContextSubtables dropping heads share gdef inputMatcher contextMatcher chains sets subtables (subtable + 1) infos props index positions owed
             | true ->
-                let outcome = posContextSubtableOutcome gdef inputMatcher contextMatcher sets accel.Subtable subtable infos props index positions
+                let outcome = posContextSubtableOutcome gdef inputMatcher contextMatcher chains sets accel.Subtable subtable infos props index positions share
                 match outcome.Matched with
                 | true -> ContextOutcome(true, outcome.Chain, outcome.InputCount, outcome.MatchEnd, outcome.Records, outcome.StartIndex, outcome.EndIndex, FlagBounds.merge owed outcome.Owed, outcome.AfterConcat)
-                | false -> tryPosContextSubtables gdef inputMatcher contextMatcher sets subtables (subtable + 1) infos props index positions (FlagBounds.merge owed outcome.Owed)
+                | false -> tryPosContextSubtables dropping heads share gdef inputMatcher contextMatcher chains sets subtables (subtable + 1) infos props index positions (FlagBounds.merge owed outcome.Owed)
 
     /// <summary>Whether a lookup has a context or chained-context subtable, from a subtable on; the subtables of a lookup are all
     /// of one type, so a lookup holds contexts when its first does, and the rest are asked all the same.</summary>
@@ -2121,7 +2187,8 @@ module internal Engine =
         val Tables: ImmutableArray<PairTable>
         val Compiled: ImmutableArray<MarkTable voption>
         val Targets: ImmutableArray<uint64> voption
-        val Indexes: ImmutableArray<ImmutableArray<SetIndex>>
+        val Indexes: LookupIndexes
+        val ShareDepths: ContextApply.ShareDepths
         val PairLoop: bool
         val Attaching: bool
         val ContextLookup: bool
@@ -2142,7 +2209,7 @@ module internal Engine =
         /// <param name="tables">The subtables compiled for the pair loop, empty when the program has none.</param>
         /// <param name="compiled">The mark subtables compiled for the mark attachment, empty for none.</param>
         /// <param name="targets">The glyphs the lookup's mark attachments attach to, none for a lookup that is not one.</param>
-        /// <param name="indexes">The indexes of the rule sets of each subtable, or nothing to match every rule in turn.</param>
+        /// <param name="indexes">The dense sets of each subtable that has them, and the rule indexes.</param>
         /// <param name="autoZwnj">Whether ZWNJ is ignored automatically.</param>
         /// <param name="autoZwj">Whether ZWJ is ignored automatically.</param>
         new (env, lookupMask, lookupProps, lookupDigest, covered: ImmutableArray<uint64>, subtables, tables: ImmutableArray<PairTable>, compiled: ImmutableArray<MarkTable voption>, targets: ImmutableArray<uint64> voption, indexes, autoZwnj, autoZwj) =
@@ -2156,6 +2223,7 @@ module internal Engine =
               Compiled = compiled
               Targets = targets
               Indexes = indexes
+              ShareDepths = ContextApply.shareDepthsOf indexes.Chains 0 0 0 0 0
               PairLoop = env.Horizontal && not covered.IsEmpty && not tables.IsEmpty && onlyPairs subtables 0
               Attaching = anyAttachment subtables 0
               ContextLookup = anyPosContext subtables 0
@@ -2193,7 +2261,14 @@ module internal Engine =
             member this.HasContext = this.ContextLookup
 
             member this.TryContext (infos, props, index, positions, dropping) =
-                tryPosContextSubtables this.Env.Gdef this.Env.Matcher this.ContextMatcher (match dropping with | true -> this.Indexes | false -> ImmutableArray.Empty) this.Subtables 0 infos props index positions FlagBounds.none
+                let before = infos.Slice(0, index)
+                let beforeProps = props.Slice(0, index)
+                let share = ContextApply.shareVisit this.ShareDepths this.Env.Matcher this.ContextMatcher this.Env.Gdef infos props before beforeProps index positions
+                match dropping with
+                | false -> tryPosContextSubtables false ContextApply.unsharedHeads share this.Env.Gdef this.Env.Matcher this.ContextMatcher this.Indexes.Chains ImmutableArray.Empty this.Subtables 0 infos props index positions FlagBounds.none
+                | true ->
+                    let heads = visitHeadsOf this.ShareDepths this.Env.Matcher this.ContextMatcher this.Env.Gdef infos props before beforeProps index
+                    tryPosContextSubtables true heads share this.Env.Gdef this.Env.Matcher this.ContextMatcher this.Indexes.Chains this.Indexes.Sets this.Subtables 0 infos props index positions FlagBounds.none
 
             member this.Nest () = struct (this.LookupMask, this.AutoZwnj, this.AutoZwj)
 
@@ -2254,14 +2329,14 @@ module internal Engine =
                     let markY = match uint32 markIndex < uint32 table.MarkY.Length with | true -> table.MarkY[markIndex] | false -> 0
                     GposAttach.anchorDelta this.Env table.AnchorY[cell] markY false
 
-    /// <summary>The indexes of the rule sets of each subtable of a GPOS lookup.</summary>
-    /// <param name="indexes">The indexes of every lookup of the table, or nothing.</param>
+    /// <summary>What is prepared for the context subtables of a GPOS lookup.</summary>
+    /// <param name="indexes">What is prepared for every lookup of the table, or nothing.</param>
     /// <param name="lookupIndex">The lookup's index in the table.</param>
-    /// <returns>The indexes, or nothing.</returns>
-    let private posIndexesAt (indexes: ImmutableArray<Lazy<ImmutableArray<ImmutableArray<SetIndex>>>>) lookupIndex =
+    /// <returns>The dense coverages and the indexes of the lookup, or none of them.</returns>
+    let private posIndexesAt (indexes: ImmutableArray<Lazy<LookupIndexes>>) lookupIndex =
         match lookupIndex < indexes.Length with
         | true -> indexes[lookupIndex].Value
-        | false -> ImmutableArray.Empty
+        | false -> RuleIndex.none
 
     /// <summary>The lookup a context rule's record names, <c>PosLookup::dispatch_recurse_func</c>: its own subtables and properties
     /// under the outer mask and the outer automatic-joiner switches; a table index past the table has no subtables, so nothing applies.</summary>
@@ -2282,7 +2357,7 @@ module internal Engine =
         let matcher = Matching.matcherFor 1 false props mask autoZwnj autoZwj false 0uy
         let env = { Font = font; Direction = direction; Horizontal = Direction.isHorizontal direction; Matcher = matcher; Gdef = gdef }
         match accel with
-        | ValueNone -> GposLookup(env, mask, props, Digest.empty, ImmutableArray<uint64>.Empty, ImmutableArray.Empty, ImmutableArray<PairTable>.Empty, ImmutableArray<MarkTable voption>.Empty, ValueNone, ImmutableArray.Empty, autoZwnj, autoZwj)
+        | ValueNone -> GposLookup(env, mask, props, Digest.empty, ImmutableArray<uint64>.Empty, ImmutableArray.Empty, ImmutableArray<PairTable>.Empty, ImmutableArray<MarkTable voption>.Empty, ValueNone, RuleIndex.none, autoZwnj, autoZwj)
         | ValueSome found -> GposLookup(env, mask, props, found.LookupDigest, ImmutableArray<uint64>.Empty, found.Subtables, ImmutableArray<PairTable>.Empty, ImmutableArray<MarkTable voption>.Empty, ValueNone, posIndexesAt indexes lookupIndex, autoZwnj, autoZwj)
 
     /// <summary>The lookups of a GPOS table as the positioning kernel applies them, <c>hb_ot_map_t::apply</c>.</summary>
@@ -2299,7 +2374,7 @@ module internal Engine =
         val PairTables: ImmutableArray<ImmutableArray<PairTable>>
         val Marks: ImmutableArray<ImmutableArray<MarkTable voption>>
         val Targets: ImmutableArray<ImmutableArray<uint64> voption>
-        val Indexes: ImmutableArray<Lazy<ImmutableArray<ImmutableArray<SetIndex>>>>
+        val Indexes: ImmutableArray<Lazy<LookupIndexes>>
 
         /// <summary>Creates the program.</summary>
         /// <param name="font">The font.</param>
@@ -2417,13 +2492,14 @@ module internal Engine =
     let gposGlyphLookups (plan: OtShapePlan) (font: Font) =
         glyphLookupsKept font true font.Ot.GposLookupSets.Value (mapIndices plan.Map.GposLookups)
 
-    /// <summary>Whether two arrays of compiled pair tables are the same arrays, lookup by lookup.</summary>
+    /// <summary>Whether two arrays of compiled tables are the same arrays, lookup by lookup.</summary>
+    /// <typeparam name="'T">The compiled table.</typeparam>
     /// <param name="left">The first arrays.</param>
     /// <param name="right">The second arrays.</param>
     /// <param name="index">The next lookup.</param>
     /// <returns>True when every lookup's array is one and the same.</returns>
     [<TailCall>]
-    let rec private sameTables (left: ImmutableArray<ImmutableArray<PairTable>>) (right: ImmutableArray<ImmutableArray<PairTable>>) (index: int) =
+    let rec private sameTables<'T> (left: ImmutableArray<ImmutableArray<'T>>) (right: ImmutableArray<ImmutableArray<'T>>) (index: int) =
         match index < left.Length with
         | false -> true
         | true ->
@@ -2431,8 +2507,8 @@ module internal Engine =
             | true -> sameTables left right (index + 1)
             | false -> false
 
-    /// <summary>Whether the devices of a value record do nothing for a font: it has neither a ppem nor non-zero coordinates,
-    /// <c>ValueFormat::apply_value</c> reading a device only then.</summary>
+    /// <summary>Whether the devices of a value record or an anchor do nothing for a font: it has neither a ppem nor non-zero coordinates,
+    /// <c>ValueFormat::apply_value</c> and <c>AnchorFormat3::get_anchor</c> reading a device only then.</summary>
     /// <param name="font">The font.</param>
     /// <returns>True when no device is read.</returns>
     let private devicesInert (font: Font) =
@@ -2648,7 +2724,10 @@ module internal Engine =
     /// <returns>The pair lookups.</returns>
     let gposPairs (plan: OtShapePlan) (font: Font) (covered: ImmutableArray<ImmutableArray<uint64>>) (glyphLookups: ImmutableArray<uint64>) =
         let indices = mapIndices plan.Map.GposLookups
-        let marks = Sealed.chosenLazyValues font.Ot.GposMarkTables.Value (indices.AsSpan()) ImmutableArray<MarkTable voption>.Empty
+        let marksOf (faceTables: Lazy<ImmutableArray<Lazy<ImmutableArray<MarkTable voption>>>>) =
+            Sealed.chosenLazyValues faceTables.Value (indices.AsSpan()) ImmutableArray<MarkTable voption>.Empty
+        let marks = marksOf font.Ot.GposMarkTables
+        let inertMarks = marksOf font.Ot.GposMarkTablesInert
         let targets = Sealed.chosenLazyValues font.Ot.GposTargetSets.Value (indices.AsSpan()) ValueNone
         let programOf (faceTables: Lazy<ImmutableArray<Lazy<ImmutableArray<PairTable>>>>) =
             let tables = Sealed.chosenLazySets faceTables.Value (indices.AsSpan())
@@ -2656,10 +2735,11 @@ module internal Engine =
                 Marks = marks
                 Targets = targets }
         let strict = programOf font.Ot.GposPairTables
-        let inert = programOf font.Ot.GposPairTablesInert
-        match sameTables strict.Tables inert.Tables 0 with
-        | true -> strict
-        | false -> { strict with Inert = ValueSome inert; Resolved = ValueSome (ResolvedPairs programOf) }
+        let inert = { programOf font.Ot.GposPairTablesInert with Marks = inertMarks }
+        match sameTables strict.Tables inert.Tables 0, sameTables marks inertMarks 0 with
+        | true, true -> strict
+        | true, false -> { strict with Inert = ValueSome inert }
+        | false, _ -> { strict with Inert = ValueSome inert; Resolved = ValueSome (ResolvedPairs programOf) }
 
     /// <summary>Runs the GPOS pass of a table through the positioning kernel with the sets a map holds: a lookup is visited only
     /// when a glyph of the run is among those its subtables cover, and the run is scanned for exactly those glyphs; a lookup of
@@ -2688,7 +2768,8 @@ module internal Engine =
     /// <param name="run">The run.</param>
     /// <returns>The positioned run, the same instance when nothing changed.</returns>
     let positionPlanned (plan: OtShapePlan) (font: Font) (covered: ImmutableArray<ImmutableArray<uint64>>) (glyphLookups: ImmutableArray<uint64>) (pairs: PairProgram) (run: GlyphRun) =
-        GlyphRun.runPosKernel (GposProgram(font, font.Ot.Gpos.Value, font.Ot.Gdef.Value, run.SegmentProperties.Direction, covered, glyphLookups, plan.Map.GposLookups, plan.Map.GposStages, (pairsForFont font pairs).Tables, pairs.Marks, pairs.Targets, font.Ot.GposIndexes.Value)) run
+        let chosen = pairsForFont font pairs
+        GlyphRun.runPosKernel (GposProgram(font, font.Ot.Gpos.Value, font.Ot.Gdef.Value, run.SegmentProperties.Direction, covered, glyphLookups, plan.Map.GposLookups, plan.Map.GposStages, chosen.Tables, chosen.Marks, chosen.Targets, font.Ot.GposIndexes.Value)) run
 
     /// <summary>Runs the GPOS pass as <see cref="positionPlanned"/> does but with the general loop for every lookup, the
     /// reference the pair loop and the lean loop are held to: every field of the run it returns is the one they return.</summary>
@@ -2793,7 +2874,8 @@ module internal Engine =
     /// <param name="input">The run fields, owned by the caller, with positions of the run's length.</param>
     /// <returns>The operation budget left, the success flag and the scratch flags.</returns>
     let internal positionPlannedOwned (plan: OtShapePlan) (font: Font) (covered: ImmutableArray<ImmutableArray<uint64>>) (glyphLookups: ImmutableArray<uint64>) (pairs: PairProgram) direction input =
-        Sealed.runGposOwned input (GposProgram(font, font.Ot.Gpos.Value, font.Ot.Gdef.Value, direction, covered, glyphLookups, plan.Map.GposLookups, plan.Map.GposStages, (pairsForFont font pairs).Tables, pairs.Marks, pairs.Targets, font.Ot.GposIndexes.Value))
+        let chosen = pairsForFont font pairs
+        Sealed.runGposOwned input (GposProgram(font, font.Ot.Gpos.Value, font.Ot.Gdef.Value, direction, covered, glyphLookups, plan.Map.GposLookups, plan.Map.GposStages, chosen.Tables, chosen.Marks, chosen.Targets, font.Ot.GposIndexes.Value))
 
     /// <summary>The position after the last lookup of each window of a plan's GSUB stages: the windows end at the stages whose pause
     /// runs a function, and the last window ends at the last stage, as <c>OtLayout.substituteStages</c> cuts them.</summary>

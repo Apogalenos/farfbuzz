@@ -83,7 +83,7 @@ let private tookKernel (font: Font) (features: ImmutableArray<Feature>) (run: Gl
 /// <param name="font">The font.</param>
 /// <param name="features">The user features.</param>
 /// <param name="run">The run.</param>
-let private expectSame (font: Font) (features: ImmutableArray<Feature>) (run: GlyphRun) =
+let internal expectSame (font: Font) (features: ImmutableArray<Feature>) (run: GlyphRun) =
     match Execute.createPlan font run.SegmentProperties features ValueNone with
     | Error _ -> ()
     | Ok plan ->
@@ -236,6 +236,7 @@ let private samePairTable (a: PairTable) (b: PairTable) =
     let same (x: ImmutableArray<'T>) (y: ImmutableArray<'T>) = x.AsSpan().SequenceEqual(y.AsSpan())
     a.Kind = b.Kind
     && a.Plain = b.Plain
+    && a.Placed = b.Placed
     && a.Shift = b.Shift
     && a.FilterShift = b.FilterShift
     && a.BeyondColumn = b.BeyondColumn
@@ -792,7 +793,7 @@ let markedLineTests =
 /// <param name="features">The user features.</param>
 /// <param name="run">The run.</param>
 /// <returns>Whether the working set shaped the run, none when the run has no ot plan.</returns>
-let private ownedAgainstReference (font: Font) (features: ImmutableArray<Feature>) (run: GlyphRun) =
+let internal ownedAgainstReference (font: Font) (features: ImmutableArray<Feature>) (run: GlyphRun) =
     match Execute.createPlan font run.SegmentProperties features ValueNone with
     | Error _ -> ValueNone
     | Ok plan ->

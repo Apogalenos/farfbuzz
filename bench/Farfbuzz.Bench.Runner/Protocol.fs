@@ -96,7 +96,7 @@ let specs =
       { FontFile = "NotoSansDuployan-Regular.otf"; TextFile = "duployan.txt" } ]
 
 /// <summary>The pairs added to the speed comparison, in the order of <c>Corpus.scriptPairs</c>: the Universal Declaration of Human Rights
-/// in fourteen languages and scripts, embedded when <c>dotnet fsi build.fsx bench-data</c> has fetched them.</summary>
+/// in fifteen languages and scripts, embedded when <c>dotnet fsi build.fsx bench-data</c> has fetched them.</summary>
 let scriptSpecs =
     [ { FontFile = "Roboto-Regular.ttf"; TextFile = "pl-udhr.txt" }
       { FontFile = "Roboto-Regular.ttf"; TextFile = "nb-udhr.txt" }
@@ -112,7 +112,8 @@ let scriptSpecs =
       { FontFile = "NotoSansJP-Regular.otf"; TextFile = "ja-udhr.txt" }
       { FontFile = "NotoSansKR-Regular.otf"; TextFile = "ko-udhr.txt" }
       { FontFile = "NotoSansThai-Regular.ttf"; TextFile = "th-udhr.txt" }
-      { FontFile = "NotoNaskhArabic-Regular.ttf"; TextFile = "ar-udhr.txt" } ]
+      { FontFile = "NotoNaskhArabic-Regular.ttf"; TextFile = "ar-udhr.txt" }
+      { FontFile = "NotoSansHebrew-Regular.ttf"; TextFile = "he-udhr.txt" } ]
 
 /// <summary>Every pair the runner knows: the ten of HarfBuzz's benchmark (indices 0 to 9), then the added scripts.</summary>
 let everySpec = specs @ scriptSpecs |> List.toArray

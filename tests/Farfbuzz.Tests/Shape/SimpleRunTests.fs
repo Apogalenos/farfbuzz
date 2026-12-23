@@ -140,7 +140,8 @@ let private NoPlanOutcome = 7
 /// <summary>The outcome code of a path of the kernel entry.</summary>
 /// <param name="path">The path.</param>
 /// <returns>1 for lookup-free, 2 for no lookup applies, 3 for substitution unchanged, 4 for substitution fast, 5 for
-/// substitution general, 6 for positioning general, 8 for positioning fast, 9 for positioning tail, 10 for the AAT stages.</returns>
+/// substitution general, 6 for positioning general, 8 for positioning fast, 9 for positioning tail, 10 for the AAT stages, 11 for a
+/// right-to-left line.</returns>
 let private outcomeOf (path: SimplePath) =
     match path with
     | LookupFree -> 1
@@ -152,6 +153,7 @@ let private outcomeOf (path: SimplePath) =
     | PositioningFast -> 8
     | PositioningTail -> 9
     | AatSimple -> 10
+    | BackwardSimple -> 11
 
 /// <summary>Checks one run: the entry that may take the kernel equals the general pipeline in every field.</summary>
 /// <param name="font">The font.</param>

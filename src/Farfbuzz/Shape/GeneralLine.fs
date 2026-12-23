@@ -476,20 +476,42 @@ module internal GeneralLine =
 
     /// <summary>Whether a substituted line takes the lean positioning, <c>SimpleRun.isMarkedLine</c> on a working set, and a line of a plan
     /// without GPOS as well, one that adjusts the offsets of marks as their advances are zeroed and one whose fallback marks are positioned after
-    /// the offsets are finished: the default advances, the zeroing of marks and the finishing are all the positioning such a plan has.</summary>
+    /// the offsets are finished: the default advances, the zeroing of marks and the finishing are all the positioning such a plan has. The
+    /// legacy kerning of a font whose table is made of pairs and the tracking are written into the same positions.</summary>
     /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
     /// <param name="set">The set after the substitution.</param>
     /// <returns>True when the lean positioning applies.</returns>
-    let private isMarkedSet (otPlan: OtShapePlan) (set: WorkingSet) =
+    let private isMarkedSet (otPlan: OtShapePlan) (font: Font) (set: WorkingSet) =
         set.Successful
         && Direction.isHorizontal set.SegmentProperties.Direction
-        && not otPlan.ApplyKern
-        && not otPlan.ApplyTrak
+        && (not otPlan.ApplyKern || Kern.isPairsOnly font)
         && not otPlan.ApplyKerx
         && set.ScratchFlags &&& ScratchFlags.HasSpaceFallback = ScratchFlags.Default
 
-    /// <summary>Runs the GPOS pass and the zeroing of marks on a working set in place, from the default advances, as <see cref="gposPass"/> does
-    /// for a run.</summary>
+    /// <summary>Applies the legacy pair kerning of a plan and its tracking to a working set the GPOS pass has positioned, in place, the stages
+    /// <c>hb_ot_position_complex</c> has between the lookups and the late zeroing of marks.</summary>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="set">The set, whose arrays this call made.</param>
+    /// <param name="advances">The positions after the GPOS pass, written in place.</param>
+    /// <param name="maxOps">The operation budget the pass left.</param>
+    /// <param name="scratch">The scratch flags the pass left.</param>
+    /// <returns>The operation budget left and whether the kerning succeeded.</returns>
+    let private kernedParts (otPlan: OtShapePlan) (font: Font) (set: WorkingSet) (advances: ImmutableArray<GlyphPosition>) (maxOps: int) (scratch: ScratchFlags) =
+        let struct (left, successful) =
+            match otPlan.ApplyKern with
+            | false -> struct (maxOps, true)
+            | true ->
+                let kerned = Kern.applyPairsInPlace otPlan font (GlyphRun.runOf { set with Positions = advances; HavePositions = true; MaxOps = maxOps; ScratchFlags = scratch })
+                struct (kerned.MaxOps, kerned.Successful)
+        match otPlan.ApplyTrak with
+        | true -> AatLayout.trackOwned font set.Props advances
+        | false -> ()
+        struct (left, successful)
+
+    /// <summary>Runs the GPOS pass, the legacy pair kerning, the tracking and the zeroing of marks on a working set in place, from the default
+    /// advances, as <see cref="gposPass"/> does the first and the last for a run.</summary>
     /// <param name="plan">The plan.</param>
     /// <param name="otPlan">The ot plan.</param>
     /// <param name="font">The font.</param>
@@ -506,13 +528,17 @@ module internal GeneralLine =
             match otPlan.ApplyGpos with
             | true -> Engine.positionPlannedOwned otPlan font plan.GposLookupCovered plan.GposGlyphLookups plan.GposPairs set.SegmentProperties.Direction input
             | false -> struct (set.MaxOps, true, set.ScratchFlags)
-        match successful with
+        let struct (left, finished) =
+            match successful with
+            | false -> struct (maxOps, false)
+            | true -> kernedParts otPlan font set advances maxOps scratch
+        match finished with
         | false -> ValueNone
         | true ->
             match zeroesAt otPlan ZeroWidthMarksByGdefLate with
             | true -> Sealed.zeroMarkWidthsOwned adjust set.Props advances
             | false -> ()
-            ValueSome (struct (maxOps, scratch))
+            ValueSome (struct (left, scratch))
 
     /// <summary>Finishes a working set whose GPOS pass has run: the offsets, the fallback marks of a plan that positions them, the reversal, the
     /// post hook and the flags.</summary>
@@ -557,7 +583,7 @@ module internal GeneralLine =
     /// <returns>The shaped set and the operations it had left before its limits were reset, or none when the general route must run from the
     /// run it came in.</returns>
     let private positionedSetLeft (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (target: Direction) (set: WorkingSet) =
-        match isMarkedSet otPlan set with
+        match isMarkedSet otPlan font set with
         | true -> positionedLean plan otPlan font target set
         | false ->
             match OtShaper.fromSubstituted otPlan font target (GlyphRun.runOf set) with

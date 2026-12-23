@@ -40,6 +40,7 @@ let private nameOfPath (path: SimplePath) =
     | PositioningFast -> "PositioningFast"
     | PositioningTail -> "PositioningTail"
     | AatSimple -> "AatSimple"
+    | BackwardSimple -> "BackwardSimple"
 
 /// <summary>A text of the first characters of a pangram, repeated to the length.</summary>
 /// <param name="length">The length.</param>

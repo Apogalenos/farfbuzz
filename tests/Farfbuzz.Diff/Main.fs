@@ -74,6 +74,7 @@ let all (oracle: Oracle) (sink: ConcurrentQueue<RunSpec * Outcome>) =
             ComplexShapers.PlanDiff.tests ()
         ]
         ComplexShapers.HebrewThaiDiff.hebrewTests ()
+        ComplexShapers.HebrewThaiDiff.lineTests ()
         ComplexShapers.HebrewThaiDiff.thaiTests ()
         ComplexShapers.HebrewThaiDiff.planTests ()
         ComplexShapers.FallbackDiff.tests ()

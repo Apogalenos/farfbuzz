@@ -18,6 +18,7 @@ type internal SimplePath =
     | PositioningFast // the positioning kernel ran on the default advances and the flags were finished in one pass
     | PositioningTail // the positioning kernel ran on the default advances of a run the GSUB engine changed, or of a run the shared tail finished
     | AatSimple // the AAT substitution and the kern or kerx positioning ran on the kernel's arrays and the shared tail finished the run
+    | BackwardSimple // the lookups, the legacy kerning and the tracking ran on the kernel's arrays of a right-to-left line, which was then reversed
 
 /// <summary>The fused fast path for simple runs: a horizontal left-to-right run of code points that are plain letters,
 /// digits, punctuation and spaces, which the font maps directly, is shaped into its final glyphs, properties and
@@ -267,6 +268,38 @@ module internal SimpleRun =
                 match Unicode.mirroring codepoint = codepoint with
                 | false -> ValueNone
                 | true -> this.Inner.GlyphOf (codepoint, metrics)
+
+    /// <summary>The decision of the kernel on a line of a right-to-left script, read in the order of the text: a code point right-to-left
+    /// text mirrors takes the glyph of its mirror image when the font maps that, and keeps its own properties, <c>hb_ot_rotate_chars</c>
+    /// followed by the normalizer's short-circuit step; any other code point is decided as <see cref="SimpleGlyphs"/> does.</summary>
+    [<Struct>]
+    type internal BackwardGlyphs =
+        val Inner: SimpleGlyphs
+
+        /// <summary>Creates the decision for a font.</summary>
+        /// <param name="font">The font.</param>
+        /// <param name="synthesize">Whether the plan synthesizes glyph classes.</param>
+        /// <param name="notFound">The not-found glyph of the buffer.</param>
+        new (font: Font, synthesize: bool, notFound: uint32) = { Inner = SimpleGlyphs(font, synthesize, true, notFound) }
+
+        /// <summary>Decides a code point that right-to-left text mirrors.</summary>
+        /// <param name="codepoint">The code point.</param>
+        /// <param name="mirrored">Its mirror image.</param>
+        /// <param name="metrics">The bytes of the horizontal metrics.</param>
+        /// <returns>The glyph, or none when the code point does not qualify as simple.</returns>
+        member this.MirroredOf (codepoint: uint32, mirrored: uint32, metrics: ReadOnlySpan<byte>) =
+            match simpleUnicode this.Inner.Ascii codepoint, this.Inner.NominalOf mirrored with
+            | ValueNone, _ -> ValueNone
+            | ValueSome unicode, ValueSome glyph -> this.Inner.ClassOf (glyph, unicode, metrics)
+            | ValueSome _, ValueNone -> this.Inner.GlyphOf (codepoint, metrics)
+
+        interface ISimpleGlyphs with
+            [<MethodImpl(MethodImplOptions.AggressiveInlining)>]
+            member this.Glyph (codepoint, metrics) =
+                let mirrored = Unicode.mirroring codepoint
+                match mirrored = codepoint with
+                | true -> this.Inner.GlyphOf (codepoint, metrics)
+                | false -> this.MirroredOf (codepoint, mirrored, metrics)
 
     /// <summary>Whether every user feature is global, so that the setup-masks stage has nothing to write.</summary>
     /// <param name="features">The user features.</param>
@@ -739,6 +772,13 @@ module internal SimpleRun =
         && plan.GposCovered.IsEmpty
         && allGlobal otPlan.UserFeatures 0
 
+    /// <summary>Reverses a positioned backward run in place, the last step of <c>hb_ot_position</c>.</summary>
+    /// <param name="positioned">The positioned run, whose arrays this call made and shares with no one.</param>
+    let private reverseBackward (positioned: GlyphRun) =
+        match Direction.isBackward positioned.SegmentProperties.Direction with
+        | true -> Sealed.reverseOwned positioned.Infos positioned.Props positioned.Positions
+        | false -> ()
+
     /// <summary>The Unicode property bits a glyph of the substituted run may carry beyond its general category: the AAT deleted
     /// mark of the glyph a ligature leaves behind, which the later removal reads.</summary>
     [<Literal>]
@@ -747,13 +787,15 @@ module internal SimpleRun =
     /// <summary>The tail of a line the AAT stages positioned: when no glyph was deleted and no flag needs the tatweel rule, the
     /// flags are cut in place on the arrays this call made, which is the whole of <c>hb_propagate_flags</c> when no two glyphs
     /// share a cluster and its propagation over the clusters in place when some do; a line whose only scratch flag is the deleted glyph
-    /// first has those glyphs removed, the one stage of the shared tail a simple line does anything in; any other line takes the shared tail.</summary>
+    /// first has those glyphs removed, the one stage of the shared tail a simple line does anything in; any other line takes the shared tail.
+    /// A backward line is reversed first, in place, the last step of <c>hb_ot_position</c>.</summary>
     /// <param name="otPlan">The ot plan.</param>
     /// <param name="font">The font.</param>
     /// <param name="run">The input run.</param>
     /// <param name="positioned">The positioned run, whose arrays this call made.</param>
     /// <returns>The path taken and the shaped run.</returns>
     let private aatTail (otPlan: OtShapePlan) (font: Font) (run: GlyphRun) (positioned: GlyphRun) =
+        reverseBackward positioned
         let plain = positioned.ScratchFlags &&& ~~~AatApply.aatHasDeleted = ScratchFlags.Default && run.Flags &&& BufferFlags.ProduceSafeToInsertTatweel = BufferFlags.Default
         let cleaned =
             match plain && positioned.ScratchFlags &&& AatApply.aatHasDeleted <> ScratchFlags.Default with
@@ -783,11 +825,55 @@ module internal SimpleRun =
         | true -> Kern.applyKernOwned otPlan font kerxed
         | false -> kerxed
 
+    /// <summary>Runs the fallback placement of marks on a positioned AAT line that has none but a glyph a ligature deleted: upstream's scan for
+    /// the marks of a base passes over hidden glyphs, so a base that deleted glyphs follow is flagged with them and charged to the budget
+    /// (<c>position_cluster_impl</c>, <c>position_around_base</c>).</summary>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="positioned">The positioned run, in the order it was shaped in.</param>
+    /// <returns>The run with the bases flagged.</returns>
+    let private flagDeleted (otPlan: OtShapePlan) (font: Font) (positioned: GlyphRun) =
+        match positioned.ScratchFlags &&& AatApply.aatHasDeleted = ScratchFlags.Default with
+        | true -> Ok positioned
+        | false ->
+            let adjustOffsets = otPlan.AdjustMarkPositioningWhenZeroing && not (Direction.isBackward positioned.SegmentProperties.Direction)
+            OtLayout.fallbackMarkPosition otPlan font adjustOffsets positioned
+
+    /// <summary>Positions the kernel's own arrays of an AAT line and flags the bases that deleted glyphs follow.</summary>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="run">The run, whose arrays this call made.</param>
+    /// <returns>The positioned run, or none when it ran out of operations or a stage left the tail more to do than a deleted glyph.</returns>
+    let private positionedAat (otPlan: OtShapePlan) (font: Font) (run: GlyphRun) =
+        match flagDeleted otPlan font (positionAat otPlan font run) with
+        | Error _ -> ValueNone
+        | Ok positioned ->
+            match positioned.Successful && positioned.ScratchFlags &&& ~~~AatApply.aatHasDeleted = ScratchFlags.Default with
+            | true -> ValueSome positioned
+            | false -> ValueNone
+
+    /// <summary>The run the general pipeline has before the substitution, from the kernel's arrays of a line, with the limits of a shaping that
+    /// has just entered.</summary>
+    /// <param name="run">The input run.</param>
+    /// <param name="arrays">The kernel's arrays, whose infos carry the global mask.</param>
+    /// <returns>The run, without positions.</returns>
+    let private enteredWith (run: GlyphRun) (arrays: SimpleRunArrays) =
+        { run with
+            MaxLen = GlyphRun.enteredMaxLen run
+            MaxOps = GlyphRun.enteredMaxOps run
+            Serial = 0u
+            ScratchFlags = ScratchFlags.Default
+            Infos = arrays.KernelInfos
+            Props = arrays.KernelProps
+            Positions = ImmutableArray.Empty
+            HavePositions = false
+            ContentType = GlyphContent }
+
     /// <summary>Finishes a line the kernel shaped through the AAT stages, <c>hb_ot_substitute_pre</c>'s AAT branch,
     /// <c>hb_ot_position</c>'s kern and kerx branch and the shared tail: the kernel's arrays are the run the general pipeline has
     /// before the AAT substitution, the substitution runs on them, the default advances are rewritten when the glyphs changed,
-    /// the kern or kerx pass runs on them, and a run that the identity stages between would not leave alone takes the
-    /// general positioning from the substituted run.</summary>
+    /// the kern or kerx pass runs on them, the bases that deleted glyphs follow are flagged, and a run that the identity stages between
+    /// would not leave alone takes the general positioning from the substituted run.</summary>
     /// <param name="otPlan">The ot plan.</param>
     /// <param name="font">The font.</param>
     /// <param name="run">The input run.</param>
@@ -795,17 +881,7 @@ module internal SimpleRun =
     /// <returns>The path taken and the shaped run.</returns>
     let private finishAat (otPlan: OtShapePlan) (font: Font) (run: GlyphRun) (arrays: SimpleRunArrays) =
         let target = run.SegmentProperties.Direction
-        let pre =
-            { run with
-                MaxLen = GlyphRun.enteredMaxLen run
-                MaxOps = GlyphRun.enteredMaxOps run
-                Serial = 0u
-                ScratchFlags = ScratchFlags.Default
-                Infos = arrays.KernelInfos
-                Props = arrays.KernelProps
-                Positions = ImmutableArray.Empty
-                HavePositions = false
-                ContentType = GlyphContent }
+        let pre = enteredWith run arrays
         let struct (substituted, edited) =
             match otPlan.ApplyMorx with
             | true -> AatLayout.substituteOwned otPlan font (otPlan.UserFeatures.AsSpan()) pre
@@ -826,10 +902,9 @@ module internal SimpleRun =
             match advances with
             | ValueNone -> general ()
             | ValueSome positions ->
-                let positioned = positionAat otPlan font { substituted with Positions = positions; HavePositions = true }
-                match positioned.Successful && positioned.ScratchFlags &&& ~~~AatApply.aatHasDeleted = ScratchFlags.Default with
-                | false -> general ()
-                | true -> aatTail otPlan font run positioned
+                match positionedAat otPlan font { substituted with Positions = positions; HavePositions = true } with
+                | ValueNone -> general ()
+                | ValueSome positioned -> aatTail otPlan font run positioned
 
     /// <summary>Shapes a line of a plan that applies the AAT tables: the kernel makes the glyphs, properties and default advances in
     /// one loop, giving up at the first code point that is not simple, and the AAT stages finish the line.</summary>
@@ -880,6 +955,173 @@ module internal SimpleRun =
         | ValueNone -> ValueNone
         | ValueSome (struct (path, Error error)) -> ValueSome (struct (path, Error error))
         | ValueSome (struct (path, Ok shaped)) -> ValueSome (struct (path, Ok (GlyphRun.withDirection run.SegmentProperties.Direction shaped)))
+
+    /// <summary>Whether a shaper does nothing to a line without marks beyond what the default shaper does: the default shaper, the one without
+    /// hooks a font whose AAT tables substitute takes in the place of its script's own, and the Hebrew one, whose hooks compose a letter
+    /// with its points and reorder points (<c>hb-ot-shaper-hebrew.cc</c>).</summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>True for the default, the dumber and the Hebrew shaper.</returns>
+    let private isPlainShaper (plan: OtShapePlan) =
+        match plan.Shaper.Kind with
+        | DefaultShaper -> true
+        | HebrewShaper -> true
+        | DumberShaper -> true
+        | ArabicShaper -> false
+        | ThaiShaper -> false
+        | HangulShaper -> false
+        | IndicShaper -> false
+        | KhmerShaper -> false
+        | MyanmarShaper -> false
+        | MyanmarZawgyiShaper -> false
+        | UseShaper -> false
+
+    /// <summary>Whether a plan and a run qualify for the kernel as a line of a right-to-left script: a right-to-left run of such a script,
+    /// which <c>hb_ensure_native_direction</c> leaves as it is, with a shaper that adds nothing to a line without marks and its
+    /// composed-diacritics normalization, no feature the mirroring of <c>hb_ot_rotate_chars</c> would tag, no ranged user feature and no
+    /// tatweel rule for the flags.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="run">The run.</param>
+    /// <returns>True when the kernel may try the run.</returns>
+    let private isBackwardPlan (plan: OtShapePlan) (run: GlyphRun) =
+        run.Successful
+        && run.SegmentProperties.Direction = Direction.Rtl
+        && plan.Props.Direction = Direction.Rtl
+        && Script.horizontalDirection run.SegmentProperties.Script = Direction.Rtl
+        && isPlainShaper plan
+        && plan.RtlmMask &&& ~~~plan.Map.GlobalMask = 0u
+        && Normalize.mode plan = NormalizationComposedDiacritics
+        && run.Flags &&& BufferFlags.ProduceSafeToInsertTatweel = BufferFlags.Default
+        && allGlobal plan.UserFeatures 0
+
+    /// <summary>Whether a plan positions a line by the lookups, the legacy pair kerning and the tracking alone, of which only the lookups can
+    /// attach a glyph.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="font">The font.</param>
+    /// <returns>True when no AAT table applies and the legacy kerning is made of pairs.</returns>
+    let private isLookupPlan (plan: OtShapePlan) (font: Font) =
+        not plan.ApplyMorx && not plan.ApplyKerx && font.SlantXY = 0f && (not plan.ApplyKern || Kern.isPairsOnly font)
+
+    /// <summary>Whether a plan shapes a line by the AAT tables alone: morx takes the place of GSUB, kerx or the legacy kerning that of GPOS,
+    /// and nothing tracks.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>True when the AAT stages of the kernel are the plan's whole work.</returns>
+    let private isAatPlan (plan: OtShapePlan) =
+        plan.ApplyMorx && not plan.ApplyGpos && not plan.ApplyTrak
+
+    /// <summary>Applies the substitution lookups to the kernel's arrays of a line, when some lookup may apply.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="arrays">The kernel's arrays, whose infos carry the global mask.</param>
+    /// <param name="pre">The run the kernel's arrays make, without positions.</param>
+    /// <returns>The substituted run, the same instance when nothing changed.</returns>
+    let private substituteKernelled (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (arrays: SimpleRunArrays) (pre: GlyphRun) =
+        match arrays.Covered with
+        | false -> pre
+        | true ->
+            let struct (substitutes, admission) = Engine.admit otPlan font plan.GsubGlyphLookups otPlan.Map.GlobalMask pre.Flags (pre.Infos.AsSpan())
+            match substitutes with
+            | false -> pre
+            | true -> Engine.substituteAdmitted otPlan font plan.GsubLookupCovered plan.GsubGlyphLookups admission pre
+
+    /// <summary>The default advances of a substituted line without marks: the kernel's own when the lookups changed nothing.</summary>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="arrays">The kernel's arrays.</param>
+    /// <param name="pre">The run before the substitution.</param>
+    /// <param name="substituted">The run after it.</param>
+    /// <returns>The positions, or none when the line is not one the lean positioning takes.</returns>
+    let private advancesOf (otPlan: OtShapePlan) (font: Font) (arrays: SimpleRunArrays) (pre: GlyphRun) (substituted: GlyphRun) =
+        match obj.ReferenceEquals(substituted, pre), substituted.Successful && substituted.ScratchFlags = AcceptedScratch with
+        | true, _ -> ValueSome arrays.KernelPositions
+        | false, false -> ValueNone
+        | false, true ->
+            let metrics = font.Ot.Hmtx.Value.Table.Span
+            Sealed.leanAdvances (SimpleGlyphs(font, otPlan.FallbackGlyphClasses)) (substituted.Infos.AsSpan()) (substituted.Props.AsSpan()) metrics GlyphPropsBits.Mark ~~~UnicodeProps.GenCatMask otPlan.Map.GlobalMask
+
+    /// <summary>Applies the positioning lookups to a line without marks: the pair lookups in place in the arrays of this call when the lean
+    /// loop takes the line, the positioning kernel otherwise.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="defaulted">The substituted run with its default advances, whose arrays this call made.</param>
+    /// <returns>The positioned run, or none when a lookup failed or attached a glyph.</returns>
+    let private positionLookups (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (defaulted: GlyphRun) =
+        match otPlan.ApplyGpos && Sealed.anyGlyphIn plan.GposCovered (defaulted.Infos.AsSpan()) with
+        | false -> ValueSome defaulted
+        | true ->
+            match Engine.positionOwnedUnmarked plan.GposPairs font defaulted.Infos defaulted.Positions defaulted.Flags defaulted.ClusterLevel defaulted.MaxOps with
+            | ValueSome maxOps -> ValueSome { defaulted with MaxOps = maxOps }
+            | ValueNone ->
+                let positioned = Engine.positionPlanned otPlan font plan.GposLookupCovered plan.GposGlyphLookups plan.GposPairs defaulted
+                match positioned.Successful && positioned.ScratchFlags = defaulted.ScratchFlags with
+                | true -> ValueSome positioned
+                | false -> ValueNone
+
+    /// <summary>Finishes a backward line the lookups positioned, in place: the line is reversed once, the legacy kerning, which upstream runs
+    /// between two reversals of its own, runs on the reversed line, the tracking widens every glyph, and the flags are cut and spread over
+    /// the clusters.</summary>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="run">The input run.</param>
+    /// <param name="positioned">The positioned run, whose arrays this call made.</param>
+    /// <returns>The path taken and the shaped run, or none when the kerning ran out of operations and the general pipeline must run.</returns>
+    let private finishBackward (otPlan: OtShapePlan) (font: Font) (run: GlyphRun) (positioned: GlyphRun) =
+        reverseBackward positioned
+        let kerned =
+            match otPlan.ApplyKern with
+            | true -> Kern.applyReversedOwned otPlan font positioned
+            | false -> positioned
+        match kerned.Successful with
+        | false -> ValueNone
+        | true ->
+            match otPlan.ApplyTrak with
+            | true -> AatLayout.trackOwned font kerned.Props kerned.Positions
+            | false -> ()
+            let andMask = Flags.andMaskOf run.Flags
+            match Sealed.finishFlags kerned.Infos andMask with
+            | true -> ()
+            | false -> Sealed.propagateFlagsOwned kerned.Infos andMask false
+            ValueSome (struct (BackwardSimple, Ok (finishedWith run kerned.Infos kerned.Props kerned.Positions)))
+
+    /// <summary>Shapes the kernel's arrays of a backward line through the lookups, the legacy kerning and the tracking; a line a lookup fails on
+    /// or attaches a glyph of, or whose substitution leaves a mark, takes the general positioning from the substituted run.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="run">The input run.</param>
+    /// <param name="arrays">The kernel's arrays, whose infos carry the global mask.</param>
+    /// <returns>The path taken and the shaped run, or none when the general pipeline must run from the input run.</returns>
+    let private shapeLookups (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (run: GlyphRun) (arrays: SimpleRunArrays) =
+        let pre = enteredWith run arrays
+        let substituted = substituteKernelled plan otPlan font arrays pre
+        let positioned =
+            match advancesOf otPlan font arrays pre substituted with
+            | ValueNone -> ValueNone
+            | ValueSome advances -> positionLookups plan otPlan font { substituted with Positions = advances; HavePositions = true }
+        match positioned with
+        | ValueNone -> ValueSome (struct (PositioningGeneral, reset (OtShaper.fromSubstituted otPlan font run.SegmentProperties.Direction substituted)))
+        | ValueSome positioned -> finishBackward otPlan font run positioned
+
+    /// <summary>Shapes a line of a right-to-left script: the kernel makes the glyphs in the order of the text, as the general pipeline does, giving
+    /// up at the first code point that is not simple, and the lookups or the AAT stages of the plan finish the line and reverse it.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="run">The run, not empty.</param>
+    /// <returns>The path taken and the shaped run, or none when the general pipeline must run.</returns>
+    let private shapeBackward (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (run: GlyphRun) =
+        let byLookups = isLookupPlan otPlan font
+        match byLookups || isAatPlan otPlan with
+        | false -> ValueNone
+        | true ->
+            let metrics = font.Ot.Hmtx.Value.Table.Span
+            match Sealed.simpleRun (BackwardGlyphs(font, otPlan.FallbackGlyphClasses, run.NotFound)) otPlan.Map.GlobalMask (run.Infos.AsSpan()) metrics plan.GsubCovered with
+            | ValueNone -> ValueNone
+            | ValueSome arrays ->
+                match byLookups with
+                | true -> shapeLookups plan otPlan font run arrays
+                | false -> ValueSome (finishAat otPlan font run arrays)
 
     /// <summary>The scratch flags a normalized line may carry into the kernel's tails: the grapheme continuations of the marks the
     /// normalizer composed away, which no stage after the normalizer reads.</summary>
@@ -1026,10 +1268,10 @@ module internal SimpleRun =
         match plan.Ot with
         | ValueNone -> ValueNone
         | ValueSome otPlan ->
-            match isSimplePlan otPlan run, isHangulPlan otPlan run, isFlippedPlan otPlan run with
+            match isSimplePlan otPlan run || isHangulPlan otPlan run, isFlippedPlan otPlan run, isBackwardPlan otPlan run with
             | true, _, _ -> shapeSimple plan otPlan font run false
-            | false, true, _ -> shapeSimple plan otPlan font run false
-            | false, false, true -> shapeFlipped plan otPlan font run
+            | false, true, _ -> shapeFlipped plan otPlan font run
+            | false, false, true -> shapeBackward plan otPlan font run
             | false, false, false -> shapeAat plan otPlan font run
 
     /// <summary>Shapes a simple run: the kernel runs when the plan and the run qualify, and gives up at the first code

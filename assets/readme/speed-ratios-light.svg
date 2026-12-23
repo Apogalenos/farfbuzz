@@ -1,20 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1316" width="880" height="1316" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1360" width="880" height="1360" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif">
   <title id="t">Farfbuzz time against HarfBuzz and HarfBuzzSharp, text by text</title>
-  <desc id="d">Lower is better: bars shorter than the 1× line mean Farfbuzz takes less time. Gulzar, Persian prose: 0.28× HarfBuzz 15.1.0 on .NET 10, 0.08× the HarfBuzzSharp 14.4.0 package on NativeAOT; Gulzar, Persian words: 0.39× HarfBuzz 15.1.0 on .NET 10, 0.12× the HarfBuzzSharp 14.4.0 package on NativeAOT; Amiri, Persian prose: 0.42× HarfBuzz 15.1.0 on .NET 10, 0.46× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Greek polytonic: 0.52× HarfBuzz 15.1.0 on .NET 10, 0.47× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Mongolian Cyrillic: 0.54× HarfBuzz 15.1.0 on .NET 10, 0.47× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Russian: 0.57× HarfBuzz 15.1.0 on .NET 10, 0.47× the HarfBuzzSharp 14.4.0 package on NativeAOT; Nastaliq, Persian prose: 0.59× HarfBuzz 15.1.0 on .NET 10, 0.28× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Greek: 0.59× HarfBuzz 15.1.0 on .NET 10, 0.50× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, English words: 0.62× HarfBuzz 15.1.0 on .NET 10, 0.39× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Polish: 0.66× HarfBuzz 15.1.0 on .NET 10, 0.26× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Hungarian: 0.72× HarfBuzz 15.1.0 on .NET 10, 0.29× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, English prose: 0.74× HarfBuzz 15.1.0 on .NET 10, 0.33× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Norwegian: 0.78× HarfBuzz 15.1.0 on .NET 10, 0.29× the HarfBuzzSharp 14.4.0 package on NativeAOT; Source Serif variable: 0.82× HarfBuzz 15.1.0 on .NET 10, 0.73× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Georgian: 0.95× HarfBuzz 15.1.0 on .NET 10, 0.76× the HarfBuzzSharp 14.4.0 package on NativeAOT; Marck Script, Russian cursive: 0.96× HarfBuzz 15.1.0 on .NET 10, 0.84× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans JP, Japanese: 1.02× HarfBuzz 15.1.0 on .NET 10, 1.20× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans SC, Chinese: 1.05× HarfBuzz 15.1.0 on .NET 10, 1.12× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans KR, Korean: 1.11× HarfBuzz 15.1.0 on .NET 10, 1.22× the HarfBuzzSharp 14.4.0 package on NativeAOT; Nastaliq, Persian words: 1.13× HarfBuzz 15.1.0 on .NET 10, 0.66× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Thai: 1.23× HarfBuzz 15.1.0 on .NET 10, 1.45× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Armenian: 1.25× HarfBuzz 15.1.0 on .NET 10, 1.31× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Devanagari: 1.35× HarfBuzz 15.1.0 on .NET 10, 1.38× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Duployan: 1.41× HarfBuzz 15.1.0 on .NET 10, 0.72× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Naskh Arabic: 1.55× HarfBuzz 15.1.0 on .NET 10, 1.89× the HarfBuzzSharp 14.4.0 package on NativeAOT.</desc>
-  <rect width="880" height="1316" rx="22" fill="#f5f5f7"/>
+  <desc id="d">Lower is better: bars shorter than the 1× line mean Farfbuzz takes less time. Gulzar, Persian prose: 0.28× HarfBuzz 15.1.0 on .NET 10, 0.08× the HarfBuzzSharp 14.4.0 package on NativeAOT; Gulzar, Persian words: 0.39× HarfBuzz 15.1.0 on .NET 10, 0.12× the HarfBuzzSharp 14.4.0 package on NativeAOT; Amiri, Persian prose: 0.42× HarfBuzz 15.1.0 on .NET 10, 0.46× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Greek polytonic: 0.52× HarfBuzz 15.1.0 on .NET 10, 0.47× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Mongolian Cyrillic: 0.54× HarfBuzz 15.1.0 on .NET 10, 0.47× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Russian: 0.57× HarfBuzz 15.1.0 on .NET 10, 0.47× the HarfBuzzSharp 14.4.0 package on NativeAOT; Nastaliq, Persian prose: 0.59× HarfBuzz 15.1.0 on .NET 10, 0.28× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Greek: 0.59× HarfBuzz 15.1.0 on .NET 10, 0.50× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, English words: 0.62× HarfBuzz 15.1.0 on .NET 10, 0.39× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Polish: 0.66× HarfBuzz 15.1.0 on .NET 10, 0.26× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Hungarian: 0.72× HarfBuzz 15.1.0 on .NET 10, 0.29× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Hebrew: 0.72× HarfBuzz 15.1.0 on .NET 10, 0.73× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, English prose: 0.74× HarfBuzz 15.1.0 on .NET 10, 0.33× the HarfBuzzSharp 14.4.0 package on NativeAOT; Roboto, Norwegian: 0.78× HarfBuzz 15.1.0 on .NET 10, 0.29× the HarfBuzzSharp 14.4.0 package on NativeAOT; Source Serif variable: 0.82× HarfBuzz 15.1.0 on .NET 10, 0.73× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Georgian: 0.95× HarfBuzz 15.1.0 on .NET 10, 0.76× the HarfBuzzSharp 14.4.0 package on NativeAOT; Marck Script, Russian cursive: 0.96× HarfBuzz 15.1.0 on .NET 10, 0.84× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans JP, Japanese: 1.02× HarfBuzz 15.1.0 on .NET 10, 1.20× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans SC, Chinese: 1.05× HarfBuzz 15.1.0 on .NET 10, 1.12× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans KR, Korean: 1.11× HarfBuzz 15.1.0 on .NET 10, 1.22× the HarfBuzzSharp 14.4.0 package on NativeAOT; Nastaliq, Persian words: 1.13× HarfBuzz 15.1.0 on .NET 10, 0.66× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Thai: 1.23× HarfBuzz 15.1.0 on .NET 10, 1.45× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Armenian: 1.25× HarfBuzz 15.1.0 on .NET 10, 1.31× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Devanagari: 1.35× HarfBuzz 15.1.0 on .NET 10, 1.38× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Sans Duployan: 1.41× HarfBuzz 15.1.0 on .NET 10, 0.72× the HarfBuzzSharp 14.4.0 package on NativeAOT; Noto Naskh Arabic: 1.55× HarfBuzz 15.1.0 on .NET 10, 1.89× the HarfBuzzSharp 14.4.0 package on NativeAOT.</desc>
+  <rect width="880" height="1360" rx="22" fill="#f5f5f7"/>
   <text x="40" y="52" font-size="22" font-weight="600" fill="#1d1d1f" text-anchor="start" letter-spacing="-0.2">Farfbuzz time, text by text</text>
   <text x="40" y="76" font-size="14" font-weight="400" fill="#6e6e73" text-anchor="start">Lower is better. Farfbuzz time divided by the other library’s time: left of the 1× line, Farfbuzz is faster</text>
-  <rect x="300" y="102" width="264.6" height="1102" fill="#5B3FD4" fill-opacity="0.07"/>
-  <rect x="300.0" y="102" width="1" height="1102" fill="#d2d2d7"/>
-  <text x="300.0" y="1226" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="middle">0</text>
-  <rect x="432.3" y="102" width="1" height="1102" fill="#d2d2d7"/>
-  <text x="432.3" y="1226" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="middle">0.5×</text>
-  <rect x="564.1" y="102" width="2" height="1102" fill="#1d1d1f"/>
-  <text x="564.6" y="1226" font-size="12" font-weight="600" fill="#1d1d1f" text-anchor="middle">1×</text>
-  <rect x="696.8" y="102" width="1" height="1102" fill="#d2d2d7"/>
-  <text x="696.8" y="1226" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="middle">1.5×</text>
-  <text x="432.3" y="1244" font-size="12" font-weight="600" fill="#5B3FD4" text-anchor="middle">Farfbuzz faster</text>
-  <text x="643.9" y="1244" font-size="12" font-weight="600" fill="#6e6e73" text-anchor="middle">Farfbuzz slower</text>
+  <rect x="300" y="102" width="264.6" height="1146" fill="#5B3FD4" fill-opacity="0.07"/>
+  <rect x="300.0" y="102" width="1" height="1146" fill="#d2d2d7"/>
+  <text x="300.0" y="1270" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="middle">0</text>
+  <rect x="432.3" y="102" width="1" height="1146" fill="#d2d2d7"/>
+  <text x="432.3" y="1270" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="middle">0.5×</text>
+  <rect x="564.1" y="102" width="2" height="1146" fill="#1d1d1f"/>
+  <text x="564.6" y="1270" font-size="12" font-weight="600" fill="#1d1d1f" text-anchor="middle">1×</text>
+  <rect x="696.8" y="102" width="1" height="1146" fill="#d2d2d7"/>
+  <text x="696.8" y="1270" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="middle">1.5×</text>
+  <text x="432.3" y="1288" font-size="12" font-weight="600" fill="#5B3FD4" text-anchor="middle">Farfbuzz faster</text>
+  <text x="643.9" y="1288" font-size="12" font-weight="600" fill="#6e6e73" text-anchor="middle">Farfbuzz slower</text>
   <text x="40" y="133" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Gulzar, Persian prose</text>
   <path d="M300 112 H371.1 Q374.1 112 374.1 115 V125 Q374.1 128 371.1 128 H300 Z" fill="#5B3FD4"/>
   <text x="382.1" y="125" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.28×</text>
@@ -70,78 +70,83 @@
   <text x="498.5" y="565" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.72×</text>
   <path d="M300 571 H373.7 Q376.7 571 376.7 574 V584 Q376.7 587 373.7 587 H300 Z" fill="#0B8A7A"/>
   <text x="384.7" y="584" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.29×</text>
-  <text x="40" y="617" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Roboto, English prose</text>
-  <path d="M300 596 H492.8 Q495.8 596 495.8 599 V609 Q495.8 612 492.8 612 H300 Z" fill="#5B3FD4"/>
-  <text x="503.8" y="609" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.74×</text>
-  <path d="M300 615 H384.3 Q387.3 615 387.3 618 V628 Q387.3 631 384.3 631 H300 Z" fill="#0B8A7A"/>
-  <text x="395.3" y="628" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.33×</text>
-  <text x="40" y="661" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Roboto, Norwegian</text>
-  <path d="M300 640 H503.3 Q506.3 640 506.3 643 V653 Q506.3 656 503.3 656 H300 Z" fill="#5B3FD4"/>
-  <text x="514.3" y="653" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.78×</text>
-  <path d="M300 659 H373.7 Q376.7 659 376.7 662 V672 Q376.7 675 373.7 675 H300 Z" fill="#0B8A7A"/>
-  <text x="384.7" y="672" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.29×</text>
-  <text x="40" y="705" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Source Serif variable</text>
-  <path d="M300 684 H513.9 Q516.9 684 516.9 687 V697 Q516.9 700 513.9 700 H300 Z" fill="#5B3FD4"/>
-  <text x="524.9" y="697" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.82×</text>
-  <path d="M300 703 H490.1 Q493.1 703 493.1 706 V716 Q493.1 719 490.1 719 H300 Z" fill="#0B8A7A"/>
-  <text x="501.1" y="716" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.73×</text>
-  <text x="40" y="749" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Georgian</text>
-  <path d="M300 728 H548.3 Q551.3 728 551.3 731 V741 Q551.3 744 548.3 744 H300 Z" fill="#5B3FD4"/>
-  <text x="559.3" y="741" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.95×</text>
-  <path d="M300 747 H498.1 Q501.1 747 501.1 750 V760 Q501.1 763 498.1 763 H300 Z" fill="#0B8A7A"/>
-  <text x="509.1" y="760" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.76×</text>
-  <text x="40" y="793" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Marck Script, Russian cursive</text>
-  <path d="M300 772 H551.0 Q554.0 772 554.0 775 V785 Q554.0 788 551.0 788 H300 Z" fill="#5B3FD4"/>
-  <text x="562.0" y="785" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.96×</text>
-  <path d="M300 791 H519.2 Q522.2 791 522.2 794 V804 Q522.2 807 519.2 807 H300 Z" fill="#0B8A7A"/>
-  <text x="530.2" y="804" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.84×</text>
-  <text x="40" y="837" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans JP, Japanese</text>
-  <path d="M300 816 H566.8 Q569.8 816 569.8 819 V829 Q569.8 832 566.8 832 H300 Z" fill="#5B3FD4"/>
-  <text x="577.8" y="829" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.02×</text>
-  <path d="M300 835 H614.5 Q617.5 835 617.5 838 V848 Q617.5 851 614.5 851 H300 Z" fill="#0B8A7A"/>
-  <text x="625.5" y="848" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.20×</text>
-  <text x="40" y="881" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans SC, Chinese</text>
-  <path d="M300 860 H574.8 Q577.8 860 577.8 863 V873 Q577.8 876 574.8 876 H300 Z" fill="#5B3FD4"/>
-  <text x="585.8" y="873" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.05×</text>
-  <path d="M300 879 H593.3 Q596.3 879 596.3 882 V892 Q596.3 895 593.3 895 H300 Z" fill="#0B8A7A"/>
-  <text x="604.3" y="892" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.12×</text>
-  <text x="40" y="925" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans KR, Korean</text>
-  <path d="M300 904 H590.7 Q593.7 904 593.7 907 V917 Q593.7 920 590.7 920 H300 Z" fill="#5B3FD4"/>
-  <text x="601.7" y="917" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.11×</text>
-  <path d="M300 923 H619.8 Q622.8 923 622.8 926 V936 Q622.8 939 619.8 939 H300 Z" fill="#0B8A7A"/>
-  <text x="630.8" y="936" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.22×</text>
-  <text x="40" y="969" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Nastaliq, Persian words</text>
-  <path d="M300 948 H595.9 Q598.9 948 598.9 951 V961 Q598.9 964 595.9 964 H300 Z" fill="#5B3FD4"/>
-  <text x="606.9" y="961" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.13×</text>
-  <path d="M300 967 H471.6 Q474.6 967 474.6 970 V980 Q474.6 983 471.6 983 H300 Z" fill="#0B8A7A"/>
-  <text x="482.6" y="980" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.66×</text>
-  <text x="40" y="1013" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Thai</text>
-  <path d="M300 992 H622.4 Q625.4 992 625.4 995 V1005 Q625.4 1008 622.4 1008 H300 Z" fill="#5B3FD4"/>
-  <text x="633.4" y="1005" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.23×</text>
-  <path d="M300 1011 H680.6 Q683.6 1011 683.6 1014 V1024 Q683.6 1027 680.6 1027 H300 Z" fill="#0B8A7A"/>
-  <text x="691.6" y="1024" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.45×</text>
-  <text x="40" y="1057" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Armenian</text>
-  <path d="M300 1036 H627.7 Q630.7 1036 630.7 1039 V1049 Q630.7 1052 627.7 1052 H300 Z" fill="#5B3FD4"/>
-  <text x="638.7" y="1049" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.25×</text>
-  <path d="M300 1055 H643.6 Q646.6 1055 646.6 1058 V1068 Q646.6 1071 643.6 1071 H300 Z" fill="#0B8A7A"/>
-  <text x="654.6" y="1068" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.31×</text>
-  <text x="40" y="1101" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Devanagari</text>
-  <path d="M300 1080 H654.1 Q657.1 1080 657.1 1083 V1093 Q657.1 1096 654.1 1096 H300 Z" fill="#5B3FD4"/>
-  <text x="665.1" y="1093" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.35×</text>
-  <path d="M300 1099 H662.1 Q665.1 1099 665.1 1102 V1112 Q665.1 1115 662.1 1115 H300 Z" fill="#0B8A7A"/>
-  <text x="673.1" y="1112" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.38×</text>
-  <text x="40" y="1145" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Duployan</text>
-  <path d="M300 1124 H670.0 Q673.0 1124 673.0 1127 V1137 Q673.0 1140 670.0 1140 H300 Z" fill="#5B3FD4"/>
-  <text x="681.0" y="1137" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.41×</text>
-  <path d="M300 1143 H487.5 Q490.5 1143 490.5 1146 V1156 Q490.5 1159 487.5 1159 H300 Z" fill="#0B8A7A"/>
-  <text x="498.5" y="1156" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.72×</text>
-  <text x="40" y="1189" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Naskh Arabic</text>
-  <path d="M300 1168 H707.1 Q710.1 1168 710.1 1171 V1181 Q710.1 1184 707.1 1184 H300 Z" fill="#5B3FD4"/>
-  <text x="718.1" y="1181" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.55×</text>
-  <path d="M300 1187 H797.0 Q800.0 1187 800.0 1190 V1200 Q800.0 1203 797.0 1203 H300 Z" fill="#0B8A7A"/>
-  <text x="808.0" y="1200" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.89×</text>
-  <rect x="40" y="1272" width="12" height="12" rx="3" fill="#5B3FD4"/>
-  <text x="60" y="1282" font-size="13" font-weight="400" fill="#1d1d1f" text-anchor="start">against HarfBuzz 15.1.0’s C++, .NET 10 with the JIT</text>
-  <rect x="430" y="1272" width="12" height="12" rx="3" fill="#0B8A7A"/>
-  <text x="450" y="1282" font-size="13" font-weight="400" fill="#1d1d1f" text-anchor="start">against the HarfBuzzSharp 14.4.0 package, NativeAOT</text>
+  <text x="40" y="617" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Hebrew</text>
+  <path d="M300 596 H487.5 Q490.5 596 490.5 599 V609 Q490.5 612 487.5 612 H300 Z" fill="#5B3FD4"/>
+  <text x="498.5" y="609" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.72×</text>
+  <path d="M300 615 H490.1 Q493.1 615 493.1 618 V628 Q493.1 631 490.1 631 H300 Z" fill="#0B8A7A"/>
+  <text x="501.1" y="628" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.73×</text>
+  <text x="40" y="661" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Roboto, English prose</text>
+  <path d="M300 640 H492.8 Q495.8 640 495.8 643 V653 Q495.8 656 492.8 656 H300 Z" fill="#5B3FD4"/>
+  <text x="503.8" y="653" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.74×</text>
+  <path d="M300 659 H384.3 Q387.3 659 387.3 662 V672 Q387.3 675 384.3 675 H300 Z" fill="#0B8A7A"/>
+  <text x="395.3" y="672" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.33×</text>
+  <text x="40" y="705" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Roboto, Norwegian</text>
+  <path d="M300 684 H503.3 Q506.3 684 506.3 687 V697 Q506.3 700 503.3 700 H300 Z" fill="#5B3FD4"/>
+  <text x="514.3" y="697" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.78×</text>
+  <path d="M300 703 H373.7 Q376.7 703 376.7 706 V716 Q376.7 719 373.7 719 H300 Z" fill="#0B8A7A"/>
+  <text x="384.7" y="716" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.29×</text>
+  <text x="40" y="749" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Source Serif variable</text>
+  <path d="M300 728 H513.9 Q516.9 728 516.9 731 V741 Q516.9 744 513.9 744 H300 Z" fill="#5B3FD4"/>
+  <text x="524.9" y="741" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.82×</text>
+  <path d="M300 747 H490.1 Q493.1 747 493.1 750 V760 Q493.1 763 490.1 763 H300 Z" fill="#0B8A7A"/>
+  <text x="501.1" y="760" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.73×</text>
+  <text x="40" y="793" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Georgian</text>
+  <path d="M300 772 H548.3 Q551.3 772 551.3 775 V785 Q551.3 788 548.3 788 H300 Z" fill="#5B3FD4"/>
+  <text x="559.3" y="785" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.95×</text>
+  <path d="M300 791 H498.1 Q501.1 791 501.1 794 V804 Q501.1 807 498.1 807 H300 Z" fill="#0B8A7A"/>
+  <text x="509.1" y="804" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.76×</text>
+  <text x="40" y="837" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Marck Script, Russian cursive</text>
+  <path d="M300 816 H551.0 Q554.0 816 554.0 819 V829 Q554.0 832 551.0 832 H300 Z" fill="#5B3FD4"/>
+  <text x="562.0" y="829" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.96×</text>
+  <path d="M300 835 H519.2 Q522.2 835 522.2 838 V848 Q522.2 851 519.2 851 H300 Z" fill="#0B8A7A"/>
+  <text x="530.2" y="848" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.84×</text>
+  <text x="40" y="881" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans JP, Japanese</text>
+  <path d="M300 860 H566.8 Q569.8 860 569.8 863 V873 Q569.8 876 566.8 876 H300 Z" fill="#5B3FD4"/>
+  <text x="577.8" y="873" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.02×</text>
+  <path d="M300 879 H614.5 Q617.5 879 617.5 882 V892 Q617.5 895 614.5 895 H300 Z" fill="#0B8A7A"/>
+  <text x="625.5" y="892" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.20×</text>
+  <text x="40" y="925" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans SC, Chinese</text>
+  <path d="M300 904 H574.8 Q577.8 904 577.8 907 V917 Q577.8 920 574.8 920 H300 Z" fill="#5B3FD4"/>
+  <text x="585.8" y="917" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.05×</text>
+  <path d="M300 923 H593.3 Q596.3 923 596.3 926 V936 Q596.3 939 593.3 939 H300 Z" fill="#0B8A7A"/>
+  <text x="604.3" y="936" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.12×</text>
+  <text x="40" y="969" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans KR, Korean</text>
+  <path d="M300 948 H590.7 Q593.7 948 593.7 951 V961 Q593.7 964 590.7 964 H300 Z" fill="#5B3FD4"/>
+  <text x="601.7" y="961" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.11×</text>
+  <path d="M300 967 H619.8 Q622.8 967 622.8 970 V980 Q622.8 983 619.8 983 H300 Z" fill="#0B8A7A"/>
+  <text x="630.8" y="980" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.22×</text>
+  <text x="40" y="1013" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Nastaliq, Persian words</text>
+  <path d="M300 992 H595.9 Q598.9 992 598.9 995 V1005 Q598.9 1008 595.9 1008 H300 Z" fill="#5B3FD4"/>
+  <text x="606.9" y="1005" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.13×</text>
+  <path d="M300 1011 H471.6 Q474.6 1011 474.6 1014 V1024 Q474.6 1027 471.6 1027 H300 Z" fill="#0B8A7A"/>
+  <text x="482.6" y="1024" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.66×</text>
+  <text x="40" y="1057" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Thai</text>
+  <path d="M300 1036 H622.4 Q625.4 1036 625.4 1039 V1049 Q625.4 1052 622.4 1052 H300 Z" fill="#5B3FD4"/>
+  <text x="633.4" y="1049" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.23×</text>
+  <path d="M300 1055 H680.6 Q683.6 1055 683.6 1058 V1068 Q683.6 1071 680.6 1071 H300 Z" fill="#0B8A7A"/>
+  <text x="691.6" y="1068" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.45×</text>
+  <text x="40" y="1101" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Armenian</text>
+  <path d="M300 1080 H627.7 Q630.7 1080 630.7 1083 V1093 Q630.7 1096 627.7 1096 H300 Z" fill="#5B3FD4"/>
+  <text x="638.7" y="1093" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.25×</text>
+  <path d="M300 1099 H643.6 Q646.6 1099 646.6 1102 V1112 Q646.6 1115 643.6 1115 H300 Z" fill="#0B8A7A"/>
+  <text x="654.6" y="1112" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.31×</text>
+  <text x="40" y="1145" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Devanagari</text>
+  <path d="M300 1124 H654.1 Q657.1 1124 657.1 1127 V1137 Q657.1 1140 654.1 1140 H300 Z" fill="#5B3FD4"/>
+  <text x="665.1" y="1137" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.35×</text>
+  <path d="M300 1143 H662.1 Q665.1 1143 665.1 1146 V1156 Q665.1 1159 662.1 1159 H300 Z" fill="#0B8A7A"/>
+  <text x="673.1" y="1156" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.38×</text>
+  <text x="40" y="1189" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Sans Duployan</text>
+  <path d="M300 1168 H670.0 Q673.0 1168 673.0 1171 V1181 Q673.0 1184 670.0 1184 H300 Z" fill="#5B3FD4"/>
+  <text x="681.0" y="1181" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.41×</text>
+  <path d="M300 1187 H487.5 Q490.5 1187 490.5 1190 V1200 Q490.5 1203 487.5 1203 H300 Z" fill="#0B8A7A"/>
+  <text x="498.5" y="1200" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">0.72×</text>
+  <text x="40" y="1233" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">Noto Naskh Arabic</text>
+  <path d="M300 1212 H707.1 Q710.1 1212 710.1 1215 V1225 Q710.1 1228 707.1 1228 H300 Z" fill="#5B3FD4"/>
+  <text x="718.1" y="1225" font-size="13" font-weight="600" fill="#5B3FD4" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.55×</text>
+  <path d="M300 1231 H797.0 Q800.0 1231 800.0 1234 V1244 Q800.0 1247 797.0 1247 H300 Z" fill="#0B8A7A"/>
+  <text x="808.0" y="1244" font-size="13" font-weight="600" fill="#0B8A7A" text-anchor="start" stroke="#f5f5f7" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1.89×</text>
+  <rect x="40" y="1316" width="12" height="12" rx="3" fill="#5B3FD4"/>
+  <text x="60" y="1326" font-size="13" font-weight="400" fill="#1d1d1f" text-anchor="start">against HarfBuzz 15.1.0’s C++, .NET 10 with the JIT</text>
+  <rect x="430" y="1316" width="12" height="12" rx="3" fill="#0B8A7A"/>
+  <text x="450" y="1326" font-size="13" font-weight="400" fill="#1d1d1f" text-anchor="start">against the HarfBuzzSharp 14.4.0 package, NativeAOT</text>
 </svg>

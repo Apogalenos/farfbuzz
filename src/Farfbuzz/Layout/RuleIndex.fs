@@ -41,7 +41,8 @@ type internal SetIndex = Lazy<RuleIndex voption>
 type internal LookupIndexes =
     { Chains: ImmutableArray<ChainSets voption> // the dense coverages of each chained subtable of the third format
       Sets: ImmutableArray<ImmutableArray<SetIndex>> // the index of each rule set of each subtable, empty for a subtable without one
-      Reverse: SetIndex } // the index of the subtables of a reverse-chaining lookup
+      Reverse: SetIndex // the index of the subtables of a reverse-chaining lookup
+      Seconds: ImmutableArray<uint64> } // the second components of a lookup of ligatures, empty for any other lookup
 
 /// <summary>Building and reading the indexes of rule sets.</summary>
 [<RequireQualifiedAccess>]
@@ -283,7 +284,8 @@ module internal RuleIndex =
     let none =
         { Chains = ImmutableArray.Empty
           Sets = ImmutableArray.Empty
-          Reverse = unindexed }
+          Reverse = unindexed
+          Seconds = ImmutableArray.Empty }
 
     /// <summary>What is prepared for a GSUB lookup.</summary>
     /// <param name="lookup">The lookup.</param>
@@ -291,13 +293,17 @@ module internal RuleIndex =
     let ofSubstLookup (lookup: LookupAccel<SubstSubtable>) =
         { Chains = ChainSets.ofLookup lookup.Subtables
           Sets = Sealed.map ofSubstSubtable (lookup.Subtables.AsSpan())
-          Reverse = (match lookup.IsReverse && lookup.Subtables.Length > ScannedSubtables with | true -> lazy (ofReverse lookup.Subtables) | false -> unindexed) }
+          Reverse = (match lookup.IsReverse && lookup.Subtables.Length > ScannedSubtables with | true -> lazy (ofReverse lookup.Subtables) | false -> unindexed)
+          Seconds = LookupGlyphs.secondComponents lookup.Subtables }
 
-    /// <summary>The indexes of the rule sets of each subtable of a GPOS lookup.</summary>
+    /// <summary>What is prepared for a GPOS lookup.</summary>
     /// <param name="lookup">The lookup.</param>
-    /// <returns>The indexes.</returns>
+    /// <returns>Its dense coverages and its indexes.</returns>
     let ofPosLookup (lookup: LookupAccel<PosSubtable>) =
-        Sealed.map ofPosSubtable (lookup.Subtables.AsSpan())
+        { Chains = ChainSets.ofPosLookup lookup.Subtables
+          Sets = Sealed.map ofPosSubtable (lookup.Subtables.AsSpan())
+          Reverse = unindexed
+          Seconds = ImmutableArray.Empty }
 
     /// <summary>The offset of a column that has no key.</summary>
     /// <param name="index">The index.</param>

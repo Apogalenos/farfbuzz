@@ -3201,9 +3201,10 @@ module internal Sealed =
     /// <returns>True when the cursor stands on a glyph the lookup may match.</returns>
     let private seekCandidate<'P, 'L when 'P : struct and 'P :> IGsubProgram<'L> and 'L : struct and 'L :> IGsubLookup> (program: byref<'P>) (index: int) (lookup: byref<'L>) (machine: byref<Machine>) =
         let found =
-            match machine.Idx >= machine.Len || not machine.Successful with
-            | true -> machine.Len
-            | false -> lookup.Scan(inputInfos &machine, inputProps &machine, machine.Idx)
+            match machine.Idx >= machine.Len || not machine.Successful, (machine.Flags &&& BufferFlags.ProduceUnsafeToConcat) = BufferFlags.Default with
+            | true, _ -> machine.Len
+            | false, true -> lookup.ScanDropping(inputInfos &machine, inputProps &machine, machine.Idx)
+            | false, false -> lookup.Scan(inputInfos &machine, inputProps &machine, machine.Idx)
         match found >= machine.Len with
         | true ->
             match machine.HaveOutput && machine.Successful && machine.Idx < machine.Len with
@@ -5695,13 +5696,14 @@ module internal Sealed =
     /// <summary>The step of a pair a resolved record decides: nothing when the record did not work, else the record's advance and the
     /// unsafe-to-break flag.</summary>
     /// <param name="total">The record's total, the advance shifted left once and the lowest bit set when the record worked.</param>
+    /// <param name="placed">The flag of a record that moves the glyph by its advance, or nothing.</param>
     /// <param name="hazard">Whether the unsafe-to-concat hazard is wanted.</param>
     /// <param name="missed">Whether an earlier table covered the first glyph and had no record for the pair.</param>
     /// <returns>The step.</returns>
-    let private resolvedStep (total: int64) (hazard: bool) (missed: bool) =
+    let private resolvedStep (total: int64) (placed: int64) (hazard: bool) (missed: bool) =
         match total &&& 1L with
         | 0L -> (match hazard with | true -> PairStep.Hazard | false -> PairStep.Nothing)
-        | _ -> PairStep.make (int (total >>> 1)) (match hazard && missed with | true -> PairStep.Broken ||| PairStep.Hazard | false -> PairStep.Broken)
+        | _ -> PairStep.make (int (total >>> 1)) (match hazard && missed with | true -> placed ||| PairStep.Broken ||| PairStep.Hazard | false -> placed ||| PairStep.Broken)
 
     /// <summary>Walks the tables of a lookup for the pair of two adjacent glyphs, the first that applies deciding, and says what the
     /// general loop and its commit would do with the pair, <c>tryPosSubtables</c> followed by the commit of its outcome.</summary>
@@ -5739,8 +5741,11 @@ module internal Sealed =
         | VerdictUntouched -> (match hazard && missed with | true -> PairStep.Hazard | false -> PairStep.Nothing)
         | VerdictComplex -> PairStep.Complex
         | 0 -> (match hazard with | true -> PairStep.Hazard | false -> PairStep.Nothing)
-        | resolved when resolved >= ResolvedBase -> resolvedStep array[decider].Totals[resolved - ResolvedBase] hazard missed
-        | _ -> PairStep.make (scaleAdvance multiplier raw) (match hazard && missed with | true -> PairStep.Broken ||| PairStep.Hazard | false -> PairStep.Broken)
+        | _ ->
+            let placed = match array[decider].Placed with | true -> PairStep.Placed | false -> 0L
+            match raw >= ResolvedBase with
+            | true -> resolvedStep array[decider].Totals[raw - ResolvedBase] placed hazard missed
+            | false -> PairStep.make (scaleAdvance multiplier raw) (match hazard && missed with | true -> placed ||| PairStep.Broken ||| PairStep.Hazard | false -> placed ||| PairStep.Broken)
 
 
     /// <summary>Concatenates arrays into one, in order.</summary>
@@ -5995,6 +6000,14 @@ module internal Sealed =
         let sum = int64 field + int64 advance
         field <- (match sum > int64 Int32.MaxValue, sum < int64 Int32.MinValue with | true, _ -> Int32.MaxValue | _, true -> Int32.MinValue | _ -> int sum)
 
+    /// <summary>Adds an amount to the horizontal offset of one glyph with int saturation, in place.</summary>
+    /// <param name="positions">The positions.</param>
+    /// <param name="index">The glyph's index.</param>
+    /// <param name="amount">The amount to add.</param>
+    let private gposAddOffset (positions: GlyphPosition array) (index: int) (amount: int) =
+        let position = positions[index]
+        positions[index] <- { position with XOffset = int (Math.Clamp(int64 position.XOffset + int64 amount, int64 Int32.MinValue, int64 Int32.MaxValue)) }
+
     /// <summary>Ors the unsafe-to-break and unsafe-to-concat flags into the glyph of a pair whose cluster is not the smaller of the two,
     /// as <see cref="gposSetFlags"/> does for the range of the pair's two glyphs: <c>_infos_find_min_cluster</c> finds the smaller
     /// cluster, and <c>_infos_set_glyph_flags</c> flags the glyph of any other, at every cluster level, and takes the two operations from
@@ -6026,6 +6039,9 @@ module internal Sealed =
         | advance ->
             gposOwnPositions &machine
             gposAddAdvance machine.Positions index advance
+            match PairStep.isPlaced step with
+            | true -> gposAddOffset machine.Positions index advance
+            | false -> ()
         let gap = PairStep.gap step
         match hazard && PairStep.isHazard step with
         | false -> ()
@@ -6780,7 +6796,7 @@ module internal Sealed =
         | PosNestedContext contextIndex ->
             let nested = program.NestedLookup(contextIndex, settings.Mask, settings.AutoZwnj, settings.AutoZwj)
             let mutable buffer = PositionBuffer()
-            let nestedPositions = MemoryMarshal.CreateSpan(&buffer.First, MaxContextLength)
+            let nestedPositions = MemoryMarshal.CreateSpan(&buffer.First, ContextBufferLength)
             let outcome = nested.TryContext(gposInfos &machine, machine.SourceProps.AsSpan(0, machine.Len), machine.Idx, nestedPositions, (machine.Flags &&& BufferFlags.ProduceUnsafeToConcat) = BufferFlags.Default)
             match outcome.Matched with
             | true -> gposApplyNested program &machine (PosMatch outcome) settings nestingLeft nestedPositions
@@ -6809,7 +6825,7 @@ module internal Sealed =
                 | true -> running <- false
                 | false ->
                     machine.Idx <- found
-                    let positions = MemoryMarshal.CreateSpan(&buffer.First, MaxContextLength)
+                    let positions = MemoryMarshal.CreateSpan(&buffer.First, ContextBufferLength)
                     let outcome = lookup.TryContext(gposInfos &machine, machine.SourceProps.AsSpan(0, machine.Len), found, positions, dropping)
                     match outcome.Matched with
                     | true -> gposApplyNested program &machine (PosMatch outcome) settings MaxNestingLevel positions
@@ -6941,6 +6957,23 @@ module internal Sealed =
             distinct <- distinct && (index = 0 || array[index].Cluster <> array[index - 1].Cluster)
             index <- index + 1
         distinct
+
+    /// <summary>Adds an amount to the horizontal advance of the first glyph of every grapheme of a run this call made, in place, saturating
+    /// instead of overflowing, <c>AAT::trak::apply</c> on a horizontal run.</summary>
+    /// <param name="continuation">The Unicode property bit of a glyph that continues the grapheme before it.</param>
+    /// <param name="props">The properties of the glyphs.</param>
+    /// <param name="positions">The positions of a run this call made and has shared with no one.</param>
+    /// <param name="amount">The amount.</param>
+    let trackOwned (continuation: uint16) (props: ImmutableArray<GlyphProps>) (positions: ImmutableArray<GlyphPosition>) (amount: int) =
+        let array = nonNull (ImmutableCollectionsMarshal.AsArray positions)
+        let mutable index = 0
+        while index < array.Length do
+            match index = 0 || props[index].UnicodeProps &&& continuation = 0us with
+            | false -> ()
+            | true ->
+                let advance = int64 array[index].XAdvance + int64 amount
+                array[index] <- { array[index] with XAdvance = int (Math.Clamp(advance, int64 Int32.MinValue, int64 Int32.MaxValue)) }
+            index <- index + 1
 
     /// <summary>Gives every glyph of a run this call made the same mask, in place.</summary>
     /// <param name="infos">The glyphs of a run this call made and has shared with no one.</param>
@@ -9068,16 +9101,18 @@ module internal Sealed =
             keyTableStore slotKeys slotValues shift keys[index] values[index] (keyTableSlot keys[index] shift)
         struct (publish slotKeys, publish slotValues, shift)
 
-    /// <summary>The set of the second code points below U+10000 of the pairs in two hash tables of pair keys (the first code point in the
-    /// high half of a key, the second in the low half), one bit each.</summary>
-    /// <param name="first">The slots' keys of the first table, an empty slot being zero.</param>
-    /// <param name="second">The slots' keys of the second table.</param>
+    /// <summary>The set of the second code points below U+10000 of the pairs that compose in two hash tables of pair keys (the first code
+    /// point in the high half of a key, the second in the low half), one bit each.</summary>
+    /// <param name="firstKeys">The slots' keys of the first table, an empty slot being zero.</param>
+    /// <param name="firstValues">The slots' composites, zero for a pair excluded from composition, which only decomposes.</param>
+    /// <param name="secondKeys">The slots' keys of the second table.</param>
+    /// <param name="secondValues">The slots' composites of the second table.</param>
     /// <returns>1,024 words: the bit of a code point is its low six bits in the word at its other bits.</returns>
-    let lowSecondBits (first: ImmutableArray<uint64>) (second: ImmutableArray<uint64>) =
+    let lowSecondBits (firstKeys: ImmutableArray<uint64>) (firstValues: ImmutableArray<uint32>) (secondKeys: ImmutableArray<uint64>) (secondValues: ImmutableArray<uint32>) =
         let words = Array.zeroCreate<uint64> 1024
-        for key in Seq.append first second do
+        for struct (key, composite) in Seq.append (Seq.map2 (fun key value -> struct (key, value)) firstKeys firstValues) (Seq.map2 (fun key value -> struct (key, value)) secondKeys secondValues) do
             let low = key &&& 0xFFFFFFFFUL
-            match key <> 0UL && low < 0x10000UL with
+            match composite <> 0u && low < 0x10000UL with
             | true -> words[int (low >>> 6)] <- words[int (low >>> 6)] ||| (1UL <<< int (low &&& 63UL))
             | false -> ()
         publish words

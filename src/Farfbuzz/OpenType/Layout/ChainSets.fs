@@ -50,19 +50,26 @@ module internal ChainSets =
         | true -> ValueSome (Sealed.map ValueOption.get (sets.AsSpan()))
         | false -> ValueNone
 
-    /// <summary>Compiles one subtable of a lookup: a chained-context subtable of the third format with at least one input coverage.</summary>
-    /// <param name="subtable">The subtable.</param>
-    /// <returns>The sets, or none for any other subtable and for one whose coverages are not in order.</returns>
-    let ofSubtable (subtable: SubtableAccel<SubstSubtable>) =
-        match subtable.Subtable with
-        | SubstChainContext (ChainCoverageRule (backtrack, input, lookahead, _)) when input.Length > 0 ->
+    /// <summary>Compiles the rules of a chained-context subtable: those of the third format with at least one input coverage.</summary>
+    /// <param name="rules">The rules.</param>
+    /// <returns>The sets, or none for the other formats and for rules whose coverages are not in order.</returns>
+    let private ofRules (rules: ChainRules) =
+        match rules with
+        | ChainCoverageRule (backtrack, input, lookahead, _) when input.Length > 0 ->
             match setsOf backtrack, setsOf input, setsOf lookahead with
             | ValueSome backtrackSets, ValueSome inputSets, ValueSome lookaheadSets ->
                 ValueSome { FirstSet = inputSets[0]; BacktrackSets = backtrackSets; InputSets = inputSets; LookaheadSets = lookaheadSets }
             | _ -> ValueNone
-        | SubstChainContext (ChainGlyphRules _) -> ValueNone
-        | SubstChainContext (ChainClassRules _) -> ValueNone
-        | SubstChainContext (ChainCoverageRule _) -> ValueNone
+        | ChainGlyphRules _ -> ValueNone
+        | ChainClassRules _ -> ValueNone
+        | ChainCoverageRule _ -> ValueNone
+
+    /// <summary>Compiles one subtable of a GSUB lookup.</summary>
+    /// <param name="subtable">The subtable.</param>
+    /// <returns>The sets, or none for a subtable that is not a chained context or whose rules have none.</returns>
+    let ofSubtable (subtable: SubtableAccel<SubstSubtable>) =
+        match subtable.Subtable with
+        | SubstChainContext rules -> ofRules rules
         | SingleDelta _ -> ValueNone
         | SingleList _ -> ValueNone
         | Multiple _ -> ValueNone
@@ -77,3 +84,17 @@ module internal ChainSets =
     /// <returns>The sets of each subtable, none for one that has none.</returns>
     let ofLookup (subtables: ImmutableArray<SubtableAccel<SubstSubtable>>) =
         Sealed.map ofSubtable (subtables.AsSpan())
+
+    /// <summary>Compiles one subtable of a GPOS lookup.</summary>
+    /// <param name="subtable">The subtable.</param>
+    /// <returns>The sets, or none for a subtable that is not a chained context or whose rules have none.</returns>
+    let ofPosSubtable (subtable: SubtableAccel<PosSubtable>) =
+        match subtable.Subtable with
+        | PosChainContext rules -> ofRules rules
+        | SinglePos _ | PairPosGlyphs _ | PairPosClasses _ | CursivePos _ | MarkBasePos _ | MarkLigPos _ | MarkMarkPos _ | PosContext _ | PosPending _ -> ValueNone
+
+    /// <summary>Compiles the subtables of a GPOS lookup, each its own entry in the order of the lookup.</summary>
+    /// <param name="subtables">The lookup's subtables.</param>
+    /// <returns>The sets of each subtable, none for one that has none.</returns>
+    let ofPosLookup (subtables: ImmutableArray<SubtableAccel<PosSubtable>>) =
+        Sealed.map ofPosSubtable (subtables.AsSpan())

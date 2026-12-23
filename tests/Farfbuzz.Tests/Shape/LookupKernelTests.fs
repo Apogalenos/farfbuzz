@@ -8,6 +8,7 @@ open FsCheck.FSharp
 open Farfbuzz
 open Farfbuzz.Harness
 open Farfbuzz.Tests
+open Farfbuzz.Tests.PreparedFonts
 open Farfbuzz.Tests.Shape.SimpleRunTests
 
 /// <summary>One random case of the equality property: a font, a plan and a run of glyphs as the substitution sees it.</summary>
@@ -507,6 +508,41 @@ let private checkEveryKind (seed: int) =
     | false -> ()
     outcomeOf run ungated admission
 
+/// <summary>Gives every ligature of a table at least two components.</summary>
+/// <param name="table">The table.</param>
+let private withoutSingleComponents (table: LayoutTable<SubstSubtable>) =
+    let longer (ligature: Ligature) =
+        match GsubTables.ligCount ligature with
+        | 0 | 1 -> { ligature with Components = ImmutableArray.Create ligature.LigGlyph }
+        | _ -> ligature
+    let subtableOf (accel: SubtableAccel<SubstSubtable>) =
+        match accel.Subtable with
+        | LigatureSubst (coverage, sets, _) ->
+            let kept = Sealed.map (fun (set: ImmutableArray<Ligature>) -> Sealed.map longer (set.AsSpan()) |> TailCalls.settle) (sets.AsSpan())
+            LigatureSubst (coverage, kept, kept |> Seq.collect id |> Seq.fold (fun digest ligature -> Digest.add ligature.Components[0] digest) Digest.empty)
+        | SingleDelta _ | SingleList _ | Multiple _ | Alternate _ | SubstContext _ | SubstChainContext _ | ReverseChainSingle _ | SubstPending _ as other -> other
+    let lookupOf (lookup: LookupAccel<SubstSubtable>) =
+        LayoutAccel.build GsubTables.subtableDigest GsubTables.secondDigest
+            { LookupType = lookup.LookupType
+              Props = lookup.Props
+              IsReverse = lookup.IsReverse
+              Subtables = Sealed.map subtableOf (lookup.Subtables.AsSpan()) }
+    { table with Lookups = table.Lookups |> Seq.map (fun lookup -> lazy (lookupOf lookup.Value)) |> ImmutableArray.CreateRange }
+
+/// <summary>Compares the kernel with the sets a face prepares against the interpreter on one synthetic case whose ligatures have two components or
+/// more, so that the scan passes over the glyphs at which no ligature can start.</summary>
+/// <param name="seed">The seed.</param>
+/// <returns>What the case did, and whether a lookup has second components and the run asks for no unsafe-to-concat flags.</returns>
+let private checkPrepared (seed: int) =
+    let struct (full, maps, stages, run) = syntheticCase oldKinds seed
+    let table = withoutSingleComponents (withoutContexts full)
+    let font = Font.create Face.empty |> withGsub table
+    let covered = Engine.lookupSetsOf table maps
+    let reference = Engine.applyTable true (Engine.GsubApplicableApplier(covered)) table maps stages font run
+    expectSameRunAll "synthetic prepared" reference (Engine.applyGsubWindowCovered covered table maps stages font run)
+    let scans = maps |> Seq.exists (fun map -> not font.Ot.GsubIndexes.Value[map.LookupIndex].Value.Seconds.IsEmpty)
+    struct (outcomeOf run reference (Engine.lookAt (Engine.glyphLookupsOf table maps) (run.Infos.AsSpan())), scans && run.Flags &&& BufferFlags.ProduceUnsafeToConcat = BufferFlags.Default)
+
 /// <summary>Checks one synthetic case and, when it fails, prints the seed that replays it.</summary>
 /// <param name="check">The check to run.</param>
 /// <param name="seed">The seed.</param>
@@ -552,6 +588,15 @@ let lookupKernelTests =
             Expect.isGreaterThan (count (fun outcome -> outcome.Deleted)) 300 "many cases delete a glyph"
             Expect.isGreaterThan (count (fun outcome -> outcome.Grew)) 600 "many cases grow the run"
             Expect.isGreaterThan (count (fun outcome -> outcome.HitBudget)) 100 "many cases hit a budget"
+        }
+        test "the kernel that passes over the glyphs at which no ligature can start equals the interpreter over random tables and runs" {
+            let seeds = Gen.sampleWithSeed (Rnd (Seed + 1UL)) 30 SyntheticCaseCount (Gen.choose (0, Int32.MaxValue))
+            let results = seeds |> Seq.map (checkSyntheticReporting checkPrepared) |> Seq.toArray
+            let scanned = results |> Array.filter (fun (struct (_, scans)) -> scans)
+            let ligated = scanned |> Array.filter (fun (struct (outcome, _)) -> outcome.Ligated) |> Array.length
+            printfn $"lookup kernel ligature scan property: {results.Length} cases, {scanned.Length} with second components and no unsafe-to-concat, {ligated} of them formed a ligature"
+            Expect.isGreaterThan scanned.Length 3000 "many cases scan for the second components"
+            Expect.isGreaterThan ligated 400 "many of them form a ligature"
         }
         test "the kernel's gated, covered and admitted paths agree over random tables of every kind, contexts and nested lookups included" {
             let seeds = Gen.sampleWithSeed (Rnd Seed) 30 SyntheticCaseCount (Gen.choose (0, Int32.MaxValue))

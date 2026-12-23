@@ -24,7 +24,7 @@ let pairs =
       { Name = "Gulzar/fa-words"; Font = perf "Gulzar-Regular.ttf"; Text = text "fa-words.txt" }
       { Name = "Duployan/duployan"; Font = perf "NotoSansDuployan-Regular.otf"; Text = text "duployan.txt" } ]
 
-/// <summary>The pairs added to the speed comparison: the Universal Declaration of Human Rights in fourteen languages and scripts, fetched by
+/// <summary>The pairs added to the speed comparison: the Universal Declaration of Human Rights in fifteen languages and scripts, fetched by
 /// <c>dotnet fsi build.fsx bench-data</c> into <c>artifacts/bench-data</c>. Their texts and fonts outside the upstream checkout are absolute
 /// paths, which <see cref="load"/> and the benchmarks take as they are. Latin, Cyrillic and Greek are shaped with upstream's Roboto, as in
 /// its own benchmark; Russian also with Marck Script, a connected Cyrillic handwriting; the other scripts with Noto.</summary>
@@ -47,7 +47,8 @@ let scriptPairs =
       { Name = "NotoSansJP/ja-udhr"; Font = font "NotoSansJP-Regular.otf"; Text = text "ja-udhr.txt" }
       { Name = "NotoSansKR/ko-udhr"; Font = font "NotoSansKR-Regular.otf"; Text = text "ko-udhr.txt" }
       { Name = "NotoSansThai/th-udhr"; Font = font "NotoSansThai-Regular.ttf"; Text = text "th-udhr.txt" }
-      { Name = "NotoNaskhArabic/ar-udhr"; Font = font "NotoNaskhArabic-Regular.ttf"; Text = text "ar-udhr.txt" } ]
+      { Name = "NotoNaskhArabic/ar-udhr"; Font = font "NotoNaskhArabic-Regular.ttf"; Text = text "ar-udhr.txt" }
+      { Name = "NotoSansHebrew/he-udhr"; Font = font "NotoSansHebrew-Regular.ttf"; Text = text "he-udhr.txt" } ]
 
 /// <summary>Whether every file of the added pairs has been fetched.</summary>
 /// <returns>True when <c>dotnet fsi build.fsx bench-data</c> has run.</returns>

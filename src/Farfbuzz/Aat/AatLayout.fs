@@ -1,6 +1,7 @@
 namespace Farfbuzz.Aat
 
 open System
+open System.Collections.Immutable
 open Farfbuzz
 open Farfbuzz.OpenType
 
@@ -18,6 +19,25 @@ module internal AatLayout =
     let private saturateAdd (a: int) (b: int) : int =
         int (Math.Clamp(int64 a + int64 b, int64 Int32.MinValue, int64 Int32.MaxValue))
 
+    /// <summary>The advance tracking adds to a grapheme, <c>AAT::trak::apply</c>'s scaled value at the font's point size.</summary>
+    /// <param name="font">The font.</param>
+    /// <param name="horizontal">Whether the run is horizontal.</param>
+    /// <returns>The advance, zero when the font tracks nothing at the size.</returns>
+    let private trackingAdvance (font: Font) horizontal =
+        let ptem = if font.Ptem > 0f then font.Ptem else CoreTextDefaultFontSize
+        let tracking = Trak.getTracking font.Ot.Trak.Value horizontal ptem 0f
+        if horizontal then Font.emScalefX font tracking else Font.emScalefY font tracking
+
+    /// <summary>Applies tracking to a horizontal run in the positions the caller made in this call and shares with no one, <see cref="track"/>
+    /// on such a run.</summary>
+    /// <param name="font">The font.</param>
+    /// <param name="props">The properties of the glyphs.</param>
+    /// <param name="positions">The positions, the caller's own, one for each glyph.</param>
+    let trackOwned (font: Font) (props: ImmutableArray<GlyphProps>) (positions: ImmutableArray<GlyphPosition>) =
+        match trackingAdvance font true with
+        | 0 -> ()
+        | advance -> Sealed.trackOwned UnicodeProps.Continuation props positions advance
+
     /// <summary>Applies tracking to the first glyph of every grapheme, <c>AAT::trak::apply</c>. A run whose
     /// tracking value is zero, or that has no positions, returns the input run unchanged.</summary>
     /// <param name="font">The font.</param>
@@ -25,9 +45,7 @@ module internal AatLayout =
     /// <returns>The tracked run.</returns>
     let track (font: Font) (run: GlyphRun) : GlyphRun =
         let horizontal = Direction.isHorizontal run.SegmentProperties.Direction
-        let ptem = if font.Ptem > 0f then font.Ptem else CoreTextDefaultFontSize
-        let tracking = Trak.getTracking font.Ot.Trak.Value horizontal ptem 0f
-        let advanceToAdd = if horizontal then Font.emScalefX font tracking else Font.emScalefY font tracking
+        let advanceToAdd = trackingAdvance font horizontal
         match advanceToAdd = 0 || run.Positions.Length = 0 with
         | true -> run
         | false ->

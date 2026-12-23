@@ -575,6 +575,7 @@ let private pathName (path: SimplePath) =
     | PositioningFast -> "positioning fast"
     | PositioningTail -> "positioning tail"
     | AatSimple -> "aat simple"
+    | BackwardSimple -> "backward simple"
 
 /// <summary>Groups the lines of a text by the path of the kernel entry on a font, and times each group alone.</summary>
 /// <param name="font">The font.</param>

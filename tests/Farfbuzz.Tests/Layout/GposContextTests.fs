@@ -6,6 +6,7 @@ open Expecto
 open Farfbuzz
 open Farfbuzz.Harness
 open Farfbuzz.Tests
+open Farfbuzz.Tests.PreparedFonts
 open Farfbuzz.Tests.Shape.SimpleRunTests
 
 /// <summary>The number of random tables of the property.</summary>
@@ -943,8 +944,8 @@ let private randomTable (rnd: Random) =
 /// mark, and that ran the operation budget out.</summary>
 let private counters = [| 0; 0; 0 |]
 
-/// <summary>Positions a run through the kernel with the lookups of a table at the given indices, with the sets of the map and
-/// without them, and checks every field of the result against the literal transliteration.</summary>
+/// <summary>Positions a run through the kernel with the lookups of a table at the given indices, with the sets of the map,
+/// without them and with all a face prepares, and checks every field of the result against the literal transliteration.</summary>
 /// <param name="table">The table.</param>
 /// <param name="indices">The lookup indices the map applies.</param>
 /// <param name="run">The run.</param>
@@ -957,6 +958,7 @@ let private positionWith (table: LayoutTable<PosSubtable>) (indices: int list) (
     let planned = Engine.positionTable font table gdef maps stages covered glyphLookups ImmutableArray.Empty run
     let ungated = Engine.positionTable font table gdef maps stages ImmutableArray.Empty ImmutableArray.Empty ImmutableArray.Empty run
     expectSameRunAll "the kernel through the plan's sets equals the kernel without them" ungated planned
+    expectSameRunAll "the kernel with the dense sets of the chained contexts equals the kernel without them" ungated (positionPrepared font table maps stages run)
     expectAgree "the kernel equals the literal transliteration" (Model.position table maps stages run) planned
     planned
 

@@ -15,7 +15,7 @@
 <p align="center"><sub>What a text shaper does: characters go in, joined and positioned glyphs come out.</sub></p>
 
 > [!NOTE]
-> **Version 1.0.0.** Text shaping is complete and checked against HarfBuzz 15.1.0. The packages are on
+> **Version 1.0.1.** Text shaping is complete and checked against HarfBuzz 15.1.0. The packages are on
 > [NuGet](https://www.nuget.org/packages/Farfbuzz.HarfBuzzSharp). All tests were made on an Intel Mac for now.
 
 Farfbuzz is the text shaper [HarfBuzz](https://github.com/harfbuzz/harfbuzz) 15.1.0 rewritten as managed
@@ -69,14 +69,14 @@ the browser shapes. Farfbuzz changes nothing there.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cmp-overview-dark.svg">
-    <img src="assets/readme/cmp-overview-light.svg" width="880" alt="Farfbuzz is written in F# and ships as managed assemblies only, following HarfBuzz 15.1.0. HarfBuzz is C++ and HarfRust is Rust, each a compiled library per platform. HarfBuzzSharp is C# bindings over HarfBuzz's C++, at release 8.3.1 with Avalonia 11.3 and 12.1. Farfbuzz has 54,265 lines of F#, HarfBuzz 89,732 lines of C++, HarfRust 26,079 lines of Rust.">
+    <img src="assets/readme/cmp-overview-light.svg" width="880" alt="Farfbuzz is written in F# and ships as managed assemblies only, following HarfBuzz 15.1.0. HarfBuzz is C++ and HarfRust is Rust, each a compiled library per platform. HarfBuzzSharp is C# bindings over HarfBuzz's C++, at release 8.3.1 with Avalonia 11.3 and 12.1. Farfbuzz has 54,587 lines of F#, HarfBuzz 89,732 lines of C++, HarfRust 26,079 lines of Rust.">
   </picture>
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/lines-of-code-dark.svg">
-    <img src="assets/readme/lines-of-code-light.svg" width="880" alt="Library code without comments, blank lines, tests or generated tables: Farfbuzz 54,265 lines of F#, shaping included, HarfRust 26,079 lines of Rust without the read-fonts library, HarfBuzz 89,732 lines of C++ in its core library.">
+    <img src="assets/readme/lines-of-code-light.svg" width="880" alt="Library code without comments, blank lines, tests or generated tables: Farfbuzz 54,587 lines of F#, shaping included, HarfRust 26,079 lines of Rust without the read-fonts library, HarfBuzz 89,732 lines of C++ in its core library.">
   </picture>
 </p>
 
@@ -92,17 +92,17 @@ version 0.15.0, which reads font tables through the separate read-fonts library.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/proof-dark.svg">
-    <img src="assets/readme/proof-light.svg" width="880" alt="Checked against HarfBuzz 15.1.0: 5,850 of 5,850 runs of HarfBuzz's own shaping suites pass, 3,394 differential tests against HarfBuzz itself pass, and on 5,840 cases the HarfBuzzSharp-compatible assembly gives the same output as HarfBuzzSharp, with no native library to ship.">
+    <img src="assets/readme/proof-light.svg" width="880" alt="Checked against HarfBuzz 15.1.0: 5,850 of 5,850 runs of HarfBuzz's own shaping suites pass, 3,420 differential tests against HarfBuzz itself pass, and on 5,840 cases the HarfBuzzSharp-compatible assembly gives the same output as HarfBuzzSharp, with no native library to ship.">
   </picture>
 </p>
 
-Every comparison runs both libraries on the same input and demands the same output. The figures are those of 1.0.0:
+Every comparison runs both libraries on the same input and demands the same output. The figures are those of 1.0.1:
 
 - **HarfBuzz's own shaping suites:** 5,850 of 5,850 runs pass (in-house 5,137, aots 276, text-rendering-tests 437).
 - **Differential tests against HarfBuzz 15.1.0**, built from the `upstream/harfbuzz` submodule and called on the same
-  fonts and text: 3,394 tests pass, among them thousands of fonts damaged on purpose, which must be accepted, refused
+  fonts and text: 3,420 tests pass, among them thousands of fonts damaged on purpose, which must be accepted, refused
   and shaped as HarfBuzz does.
-- **Unit and property tests:** 2,945 pass (7 ignored); the public API is pinned by 5 tests.
+- **Unit and property tests:** 2,951 pass (7 ignored); the public API is pinned by 5 tests.
 - **The HarfBuzzSharp assembly:** ApiCompat, in strict mode against HarfBuzzSharp 14.4.0, reports no breaking change;
   its output equals the real HarfBuzzSharp's on 5,840 shaping cases; Avalonia 11 renders a headless corpus
   byte-identical through both; every HarfBuzzSharp reference made by Avalonia.Skia 11.3.13 (60 references),
@@ -118,7 +118,7 @@ a glyph outline it cannot read yet, which concerns VARC fonts (D-P10-6, D-7).
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/cmp-speed-dark.svg">
-    <img src="assets/readme/cmp-speed-light.svg" width="880" alt="Time to shape each text once, Farfbuzz against HarfBuzz, on HarfBuzz’s own benchmark texts and the Universal Declaration of Human Rights in fourteen languages, fastest first.">
+    <img src="assets/readme/cmp-speed-light.svg" width="880" alt="Time to shape each text once, Farfbuzz against HarfBuzz, on HarfBuzz’s own benchmark texts and the Universal Declaration of Human Rights in fifteen languages, fastest first.">
   </picture>
 </p>
 
@@ -218,7 +218,7 @@ RichTextKit. Nothing is recompiled. A build switch keeps both libraries within r
 
   <ItemGroup Condition="'$(UseFarfbuzz)' == 'true'">
     <!-- the managed replacement: same assembly name, same API -->
-    <PackageReference Include="Farfbuzz.HarfBuzzSharp" Version="1.0.0" />
+    <PackageReference Include="Farfbuzz.HarfBuzzSharp" Version="1.0.1" />
 
     <!-- stops NuGet from restoring the original and its compiled libraries -->
     <PrunePackageReference Include="HarfBuzzSharp" Version="99.0.0" />

@@ -96,9 +96,9 @@
         <Compile Include="OpenType/Layout/LayoutAccel.fs" />
         <Compile Include="OpenType/Layout/LayoutTable.fs" />
         <Compile Include="OpenType/Layout/GsubTables.fs" />
-        <Compile Include="OpenType/Layout/ChainSets.fs" />
         <Compile Include="OpenType/Layout/DeviceTable.fs" />
         <Compile Include="OpenType/Layout/GposTables.fs" />
+        <Compile Include="OpenType/Layout/ChainSets.fs" />
         <Compile Include="OpenType/Layout/Gdef.fs" />
         <Compile Include="Aat/StateTable.fs" />
         <Compile Include="Aat/DenseMachine.fs" />

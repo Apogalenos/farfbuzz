@@ -61,6 +61,15 @@ let private hebrewWord (state: uint64) (builder: StringBuilder) =
             builder.Append (char (0x05B0 + below state 13)) |> ignore
     state
 
+/// <summary>A Hebrew word as text is mostly written, two to six letters without points.</summary>
+let private plainHebrewWord (state: uint64) (builder: StringBuilder) =
+    let mutable state = next state
+    let letters = 2 + below state 5
+    for _ in 1 .. letters do
+        state <- next state
+        builder.Append (char (0x05D0 + below state 27)) |> ignore
+    state
+
 /// <summary>A Thai word of one to three syllables with leading vowels, upper and lower vowels and tone marks.</summary>
 let private thaiWord (state: uint64) (builder: StringBuilder) =
     let mutable state = next state
@@ -104,6 +113,7 @@ let private rows () =
     let roboto = Path.Combine(upstream, "perf", "fonts", "Roboto-Regular.ttf")
     let prince = Encoding.UTF8.GetString (File.ReadAllBytes (Path.Combine(upstream, "perf", "texts", "en-thelittleprince.txt")))
     let hebrewFont = Path.Combine(upstream, "test", "subset", "data", "fonts", "NotoIKEAHebrewLatin-Regular.ttf")
+    let hebrewKernFont = Path.Combine(upstream, "test", "subset", "data", "fonts", "Tinos-Italic.ttf")
     let thaiFont = Path.Combine(upstream, "test", "fuzzing", "fonts", "kanit.ttf")
     let utf8 (text: string) = Encoding.UTF8.GetBytes text
     let frenchComposed = accented prince [ ('e', 3, "é"); ('a', 5, "à"); ('o', 7, "ô"); ('c', 9, "ç"); ('u', 6, "ù") ]
@@ -123,6 +133,8 @@ let private rows () =
       { Name = "Vietnamese combining marks"; FontPath = roboto; Text = utf8 vietnameseDecomposed; Direction = ValueNone; Route = Entry }
       { Name = "Latin text, right-to-left"; FontPath = roboto; Text = utf8 prince; Direction = ValueSome Direction.Rtl; Route = Entry }
       { Name = "Hebrew with points"; FontPath = hebrewFont; Text = generated 1500 9 hebrewWord; Direction = ValueNone; Route = Entry }
+      { Name = "Hebrew without points"; FontPath = hebrewFont; Text = generated 1500 9 plainHebrewWord; Direction = ValueNone; Route = Entry }
+      { Name = "Hebrew without points, legacy kerning"; FontPath = hebrewKernFont; Text = generated 1500 9 plainHebrewWord; Direction = ValueNone; Route = Entry }
       { Name = "Thai"; FontPath = thaiFont; Text = generated 1500 8 thaiWord; Direction = ValueNone; Route = Entry } ]
 
 /// <summary>Builds a Farfbuzz run for a line.</summary>
