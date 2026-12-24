@@ -249,26 +249,35 @@ module internal Number =
         let digit = int c - int '0'B
         let next = parser.Position + 1
         match parser.State with
-        | Start when c = '+'B || c = '-'B -> struct (true, { parser with Negative = (c = '-'B); State = Sign; Position = next })
-        | Start | Sign when isDigit c -> struct (true, { parser with Value = parser.Value * 10.0 + double digit; State = IntDigits; Position = next })
-        | Start | Sign when c = '.'B -> struct (true, { parser with State = AfterDotFromStart; Position = next })
-        | Start | Sign -> struct (false, parser)
-        | IntDigits when isDigit c -> struct (true, { parser with Value = parser.Value * 10.0 + double digit; Position = next })
-        | IntDigits when c = '.'B -> struct (true, { parser with State = AfterDotFromInt; Position = next })
-        | IntDigits | AfterDotFromInt | FracDigits when c = 'e'B || c = 'E'B -> struct (true, enterExponent parser)
-        | IntDigits -> struct (false, parser)
-        | AfterDotFromInt | AfterDotFromStart | FracDigits when isDigit c ->
-            struct (true, { parser with Fraction = addFraction parser.Fraction digit; State = FracDigits; Position = next })
-        | AfterDotFromInt | AfterDotFromStart | FracDigits -> struct (false, parser)
-        | ExpStart when c = '+'B || c = '-'B -> struct (true, { parser with ExpNegative = (c = '-'B); State = ExpSign; Position = next })
-        | ExpStart | ExpSign when isDigit c -> struct (true, { parser with Exp = uint32 digit; State = ExpDigits; Position = next })
-        | ExpStart | ExpSign -> struct (false, rollbackExponent parser)
-        | ExpDigits when isDigit c ->
+        | Start | Sign ->
+            match c with
+            | _ when isDigit c -> struct (true, { parser with Value = parser.Value * 10.0 + double digit; State = IntDigits; Position = next })
+            | '.'B -> struct (true, { parser with State = AfterDotFromStart; Position = next })
+            | '+'B | '-'B when parser.State.IsStart -> struct (true, { parser with Negative = (c = '-'B); State = Sign; Position = next })
+            | _ -> struct (false, parser)
+        | IntDigits ->
+            match c with
+            | _ when isDigit c -> struct (true, { parser with Value = parser.Value * 10.0 + double digit; Position = next })
+            | '.'B -> struct (true, { parser with State = AfterDotFromInt; Position = next })
+            | 'e'B | 'E'B -> struct (true, enterExponent parser)
+            | _ -> struct (false, parser)
+        | AfterDotFromInt | AfterDotFromStart | FracDigits ->
+            match c with
+            | _ when isDigit c ->
+                struct (true, { parser with Fraction = addFraction parser.Fraction digit; State = FracDigits; Position = next })
+            | 'e'B | 'E'B when not parser.State.IsAfterDotFromStart -> struct (true, enterExponent parser)
+            | _ -> struct (false, parser)
+        | ExpStart | ExpSign ->
+            match c with
+            | _ when isDigit c -> struct (true, { parser with Exp = uint32 digit; State = ExpDigits; Position = next })
+            | '+'B | '-'B when parser.State.IsExpStart -> struct (true, { parser with ExpNegative = (c = '-'B); State = ExpSign; Position = next })
+            | _ -> struct (false, rollbackExponent parser)
+        | ExpDigits ->
             let candidate = parser.Exp * 10u + uint32 digit
-            match candidate <= MaxExponent with
-            | true -> struct (true, { parser with Exp = candidate; Position = next })
-            | false -> struct (true, { parser with ExpOverflow = true; Position = next })
-        | ExpDigits -> struct (false, parser)
+            match isDigit c, candidate <= MaxExponent with
+            | true, true -> struct (true, { parser with Exp = candidate; Position = next })
+            | true, false -> struct (true, { parser with ExpOverflow = true; Position = next })
+            | false, _ -> struct (false, parser)
 
     /// <summary>Feeds bytes until the parser rejects one or the input ends.</summary>
     /// <param name="text">The input.</param>

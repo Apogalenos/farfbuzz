@@ -9,6 +9,7 @@
         <Optimize>true</Optimize>
         <RealSig>false</RealSig>
         <Deterministic>true</Deterministic>
+        <PathMap Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))">$(MSBuildThisFileDirectory)=/_/</PathMap>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <InvariantGlobalization>true</InvariantGlobalization>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
