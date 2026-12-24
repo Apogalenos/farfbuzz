@@ -1376,7 +1376,7 @@ module internal Engine =
     /// <param name="props">The glyph's properties.</param>
     /// <returns>The decision.</returns>
     [<TailCall>]
-    let rec private stepSubtables gdef hasGlyphClasses (subtables: ImmutableArray<SubtableAccel<SubstSubtable>>) subtable (info: GlyphInfo) (props: GlyphProps) =
+    let rec internal stepSubtables gdef hasGlyphClasses (subtables: ImmutableArray<SubtableAccel<SubstSubtable>>) subtable (info: GlyphInfo) (props: GlyphProps) =
         match subtable < subtables.Length with
         | false -> PerGlyphStep(PerGlyphKind.Miss, 0u, props, ImmutableArray.Empty)
         | true ->

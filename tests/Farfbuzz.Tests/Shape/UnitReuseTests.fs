@@ -54,20 +54,54 @@ let private linesOf (name: string) = Gen.sampleWithSeed (Rnd (Seed + uint64 (Seq
 let private runOf (text: uint32 array) =
     GlyphRun.addCodepoints (ReadOnlySpan text) 0 text.Length GlyphRun.empty |> GlyphRun.withDirection Rtl |> GlyphRun.withScript Scripts.Arabic
 
+/// <summary>The run of a line in the Thai script, left to right.</summary>
+/// <param name="text">The code points.</param>
+/// <returns>The run.</returns>
+let private thaiRunOf (text: uint32 array) =
+    GlyphRun.addCodepoints (ReadOnlySpan text) 0 text.Length GlyphRun.empty |> GlyphRun.withDirection Ltr |> GlyphRun.withScript Scripts.Thai
+
+/// <summary>Generates a Thai line: consonants, vowels on every side of them, many a sara am, tone marks, digits, spaces, joiners and a little Latin.</summary>
+let private genThaiLine =
+    let range first last = Gen.choose (first, last)
+    let codepoint =
+        Gen.frequency
+            [ 40, range 0x0E01 0x0E2E
+              9, range 0x0E40 0x0E44
+              9, Gen.elements [ 0x0E30; 0x0E32; 0x0E45; 0x0E46 ]
+              9, Gen.constant 0x0E33
+              9, Gen.elements [ 0x0E31; 0x0E34; 0x0E35; 0x0E36; 0x0E37; 0x0E38; 0x0E39; 0x0E3A ]
+              9, range 0x0E47 0x0E4E
+              6, Gen.constant 0x20
+              2, Gen.elements [ 0x200B; 0x200C; 0x200D ]
+              2, Gen.elements [ 0x0E51; 0x31; 0x41; 0x28; 0x0E3F ] ]
+    gen {
+        let! length = Gen.frequency [ 4, Gen.choose (1, 6); 6, Gen.choose (7, 40); 1, Gen.choose (60, 200) ]
+        let! first = range 0x0E01 0x0E2E
+        let! rest = Gen.arrayOfLength length codepoint
+        return Array.map uint32 (Array.append [| first |] rest)
+    }
+
 /// <summary>The code points of a string.</summary>
 /// <param name="text">The string.</param>
 /// <returns>The code points.</returns>
 let private codepoints (text: string) = text.EnumerateRunes() |> Seq.map (fun rune -> uint32 rune.Value) |> Seq.toArray
 
-/// <summary>A font of the upstream files and its Arabic plan with tables of given settings.</summary>
+/// <summary>A font of the upstream files and its plan for lines of a kind with tables of given settings.</summary>
+/// <param name="runOf">The run of a line.</param>
 /// <param name="path">The path.</param>
 /// <param name="settings">The settings.</param>
 /// <returns>The font and the plan.</returns>
-let private planned path settings =
+let private plannedFor (runOf: uint32 array -> GlyphRun) path settings =
     let font = Font.create (Face.create (UpstreamFiles.read path) 0u)
     match ShapePlan.create font (GlyphRun.segmentProperties (runOf [||])) ImmutableArray.Empty ValueNone with
     | Error error -> failtest $"no plan: {error}"
     | Ok plan -> struct (font, { plan with Units = UnitReuse.programWith settings (ValueOption.get plan.Ot) font })
+
+/// <summary>A font of the upstream files and its Arabic plan with tables of given settings.</summary>
+/// <param name="path">The path.</param>
+/// <param name="settings">The settings.</param>
+/// <returns>The font and the plan.</returns>
+let private planned path settings = plannedFor runOf path settings
 
 /// <summary>What the reuse makes of a run.</summary>
 /// <param name="plan">The plan.</param>
@@ -80,7 +114,7 @@ let private reused (plan: ShapePlan) font run = UnitReuse.tryShape plan (ValueOp
 /// <param name="plan">The plan.</param>
 /// <param name="font">The font.</param>
 /// <returns>The table.</returns>
-let private tableOf (plan: ShapePlan) font = UnitReuse.tableOf (ValueOption.get plan.Units) font ClusterLevel.MonotoneGraphemes
+let private tableOf (plan: ShapePlan) font = UnitReuse.tableOf (ValueOption.get plan.Units) (ValueOption.get plan.Ot) font ClusterLevel.MonotoneGraphemes
 
 /// <summary>Expects two shaped runs to hold the same glyphs and positions, in every field.</summary>
 /// <param name="message">The message of a failure.</param>
@@ -92,16 +126,24 @@ let private same message (actual: Result<GlyphRun, ShapeError>) (expected: Resul
     | _ -> failtest $"{message}: not shaped"
 
 /// <summary>Shapes lines with the reuse and expects of each what the reference pipeline makes of it.</summary>
+/// <param name="runOf">The run of a line.</param>
 /// <param name="name">The name for the message.</param>
 /// <param name="font">The font.</param>
 /// <param name="plan">The plan with the reuse.</param>
 /// <param name="lines">The lines.</param>
-let private check name (font: Font) (plan: ShapePlan) (lines: uint32 array array) =
+let private checkFor (runOf: uint32 array -> GlyphRun) name (font: Font) (plan: ShapePlan) (lines: uint32 array array) =
     let plain = Execute.withoutUnitReuse plan
     for text in lines do
         let run = runOf text
         let shown = text |> Array.map (fun c -> $"{c:X4}") |> String.concat " "
         same $"{name}: {shown}" (Execute.run plan font ImmutableArray.Empty run) (Execute.runGeneral plain font ImmutableArray.Empty run)
+
+/// <summary>Shapes Arabic lines with the reuse and expects of each what the reference pipeline makes of it.</summary>
+/// <param name="name">The name for the message.</param>
+/// <param name="font">The font.</param>
+/// <param name="plan">The plan with the reuse.</param>
+/// <param name="lines">The lines.</param>
+let private check name font plan lines = checkFor runOf name font plan lines
 
 /// <summary>The tests: a line put together from the units of a plan is the line shaped whole, whatever the table holds and whenever it is asked.</summary>
 [<Tests>]
@@ -117,6 +159,42 @@ let tests =
                 check $"{name}, second pass" font plan lines
                 Expect.isTrue (Array.exists (fun text -> ValueOption.isSome (reused plan font (runOf text))) lines) "the reuse shapes lines"
             }
+        test "Thai: random lines are shaped the same with and without the reuse, twice on one plan, at both monotone cluster levels" {
+            let struct (font, plan) = plannedFor thaiRunOf "test/fuzzing/fonts/kanit.ttf" eager
+            let lines = Gen.sampleWithSeed (Rnd Seed) 30 caseCount genThaiLine |> Seq.toArray
+            for level in [ ClusterLevel.MonotoneGraphemes; ClusterLevel.MonotoneCharacters ] do
+                let runOf text = thaiRunOf text |> GlyphRun.withClusterLevel level
+                for pass in 1 .. 2 do
+                    checkFor runOf $"Thai, {level}, pass {pass}" font plan lines
+                Expect.isGreaterThan (UnitReuse.tableOf (ValueOption.get plan.Units) (ValueOption.get plan.Ot) font level).Count 100 "the plan learned units"
+                let shaped = lines |> Array.filter (fun text -> ValueOption.isSome (reused plan font (runOf text))) |> Array.length
+                Expect.isGreaterThan shaped (lines.Length * 9 / 10) "the reuse shapes lines that start with a letter"
+        }
+        test "Thai: what is around a line changes nothing in it, and what the units do not cover is left to the ordinary route" {
+            let struct (font, plan) = plannedFor thaiRunOf "test/fuzzing/fonts/kanit.ttf" eager
+            let text = codepoints "น้ำใจ สำคัญ"
+            let run = thaiRunOf text
+            let around (before: string) (after: string) =
+                GlyphRun.empty
+                |> GlyphRun.addCodepoints (ReadOnlySpan (codepoints before)) before.Length 0
+                |> GlyphRun.addCodepoints (ReadOnlySpan text) 0 text.Length
+                |> GlyphRun.addCodepoints (ReadOnlySpan (codepoints after)) 0 0
+                |> GlyphRun.withDirection Ltr
+                |> GlyphRun.withScript Scripts.Thai
+            let plain = Execute.withoutUnitReuse plan
+            let served, refused = true, false
+            for name, line, expected in
+                [ "a new buffer", run, served
+                  "a letter before", around "ป" "", served
+                  "a sara am after", around "" "\u0E33", served
+                  "marks on both sides", around "\u0E48" "\u0E48", served
+                  "unsafe concatenation", GlyphRun.withFlags BufferFlags.ProduceUnsafeToConcat run, refused
+                  "clusters that are not monotone", GlyphRun.withClusterLevel ClusterLevel.Graphemes run, refused
+                  "right to left", GlyphRun.withDirection Rtl run, refused
+                  "another script", GlyphRun.withScript Scripts.Lao run, refused ] do
+                Expect.equal (ValueOption.isSome (reused plan font line)) expected name
+                same name (Execute.run plan font ImmutableArray.Empty line) (Execute.runGeneral plain font ImmutableArray.Empty line)
+        }
         test "a table that is full keeps no more and changes nothing" {
             let struct (font, plan) = planned (snd fonts.Head) { eager with Fill = 10 }
             let lines = Array.truncate 1000 (linesOf "full")
@@ -247,6 +325,8 @@ let tests =
                   ShapedStart = 0
                   ShapedCount = 0
                   ShapedCluster = 0
+                  FoundEdges = null
+                  FoundDrift = Array.empty
                   Refused = false }
             for number in 1 .. 3000 do
                 let kept = table.Keep(foundOf number)

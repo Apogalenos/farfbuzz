@@ -8,17 +8,32 @@ open System.Collections.Immutable
 type internal ReachedLookups<'S> =
     { Table: LayoutTable<'S>
       Masks: ImmutableArray<uint32>  // for each lookup the masks it is applied under, all of them for one a rule nests, zero for one never reached
+      Confined: ImmutableArray<bool>  // for each lookup whether it is only ever applied within one syllable
       Order: ImmutableArray<int> }  // the lookups reached
+
+/// <summary>The writing of the lines a proof is made for, which says how their letters join and what the shaper makes of them before the lookups.</summary>
+[<Struct>]
+type internal ProvenWriting =
+    | ArabicWriting
+    | ThaiWriting
+
+/// <summary>The characters the proof serves in the lines of one writing.</summary>
+[<NoEquality; NoComparison>]
+type internal ServedCharacters =
+    { Numbers: byte array  // for each block of characters its number among the served ones, zero for the others
+      Every: byte array  // what the proof says of each served character, the first block being that of the characters it does not serve
+      Visible: byte array }  // the same for a font without a space, in which it serves no default ignorable
 
 /// <summary>Proves a letter of a plan from the font: the prover the scan of a line calls the first time it meets one.</summary>
 [<Struct; NoEquality; NoComparison>]
 type internal PlanProver =
     { Font: Font
       Rules: NeighbourRules
+      Writing: ProvenWriting
       GlobalMask: uint32
       Forms: ImmutableArray<uint32> }  // the masks of the joining features, by action
 
-/// <summary>The proof of which letters of an Arabic-script line are independent of each other: whether any rule of any lookup of a plan can reach across the
+/// <summary>The proof of which letters of an Arabic or a Thai line are independent of each other: whether any rule of any lookup of a plan can reach across the
 /// boundary between two letters in given joining forms. A rule reaches across only by matching two glyphs side by side, one from each side, so the
 /// proof holds every pair of glyph sets that stand side by side in some rule (backtrack, input, lookahead, ligature components, pairs, cursive exits
 /// and entries) and every glyph a letter can become under any order of the substitutions, nested ones included to any depth. The iterators look
@@ -86,20 +101,21 @@ module internal UnitProver =
     [<Literal>]
     let private Space = 0x20u
 
-    /// <summary>The ranges of characters the proof serves, each of whole blocks of sixteen: Latin-1, Arabic and its supplements, general punctuation and
-    /// the Arabic presentation forms.</summary>
-    let private servedRanges : ImmutableArray<struct (uint32 * uint32)> =
+    /// <summary>The ranges of characters the proof serves in an Arabic line, each of whole blocks of sixteen: Latin-1, Arabic and its supplements, general
+    /// punctuation and the Arabic presentation forms.</summary>
+    let private arabicRanges : ImmutableArray<struct (uint32 * uint32)> =
         Sealed.ofSpan (ReadOnlySpan [| struct (0x0000u, 0x00FFu); struct (0x0600u, 0x06FFu); struct (0x0750u, 0x077Fu); struct (0x0870u, 0x08FFu); struct (0x2000u, 0x206Fu); struct (0xFB50u, 0xFDFFu); struct (0xFE70u, 0xFEFFu) |])
 
-    /// <summary>Whether a block of characters lies in a served range.</summary>
-    /// <param name="first">The first character of the block.</param>
-    /// <returns>True when it is served.</returns>
-    let private servesBlock (first: uint32) =
-        Spans.exists (fun (struct (low, high)) -> first >= low && first <= high) (servedRanges.AsSpan()) |> Settled.value
+    /// <summary>The ranges of characters the proof serves in a Thai line: Latin-1, Thai and general punctuation.</summary>
+    let private thaiRanges : ImmutableArray<struct (uint32 * uint32)> =
+        Sealed.ofSpan (ReadOnlySpan [| struct (0x0000u, 0x00FFu); struct (0x0E00u, 0x0E7Fu); struct (0x2000u, 0x206Fu) |])
 
-    /// <summary>The blocks of the served characters, in order.</summary>
-    let private servedBlocks : ImmutableArray<uint32> =
-        Seq.init 4096 (fun block -> uint32 block * uint32 UnitProof.BlockSize) |> Seq.filter servesBlock |> ImmutableArray.CreateRange
+    /// <summary>The blocks of the characters of some ranges, in order.</summary>
+    /// <param name="ranges">The ranges.</param>
+    /// <returns>The first character of each block.</returns>
+    let private blocksOf (ranges: ImmutableArray<struct (uint32 * uint32)>) =
+        let served (first: uint32) = Seq.exists (fun (struct (low, high)) -> first >= low && first <= high) ranges
+        Seq.init 4096 (fun block -> uint32 block * uint32 UnitProof.BlockSize) |> Seq.filter served |> ImmutableArray.CreateRange
 
     /// <summary>Does something with every value of an array from one on.</summary>
     /// <param name="act">What is done.</param>
@@ -162,9 +178,7 @@ module internal UnitProver =
     /// <param name="set">The set.</param>
     /// <returns>The set, to be the one before the next.</returns>
     let private link (builder: NeighbourBuilder) before set =
-        match before < 0 with
-        | true -> ()
-        | false -> builder.Pair(before, set)
+        builder.Link(before, set)
         set
 
     /// <summary>Notes the pairs along the sets of a rule from one place on.</summary>
@@ -187,7 +201,8 @@ module internal UnitProver =
     /// <param name="first">The set of the first input glyph.</param>
     /// <param name="input">The rest of the input and how its values name sets.</param>
     /// <param name="lookahead">The lookahead and how its values name sets.</param>
-    let private ruleLinks (builder: NeighbourBuilder) (backtrack: struct (ImmutableArray<'V> * ('V -> int))) first (input: struct (ImmutableArray<'V> * ('V -> int))) (lookahead: struct (ImmutableArray<'V> * ('V -> int))) =
+    /// <param name="records">The records of the rule.</param>
+    let private ruleLinks (builder: NeighbourBuilder) (backtrack: struct (ImmutableArray<'V> * ('V -> int))) first (input: struct (ImmutableArray<'V> * ('V -> int))) (lookahead: struct (ImmutableArray<'V> * ('V -> int))) records =
         let struct (behind, behindNamed) = backtrack
         let struct (inside, insideNamed) = input
         let struct (ahead, aheadNamed) = lookahead
@@ -196,6 +211,7 @@ module internal UnitProver =
         |> links builder insideNamed inside 1 0
         |> links builder aheadNamed ahead 1 0
         |> ignore
+        builder.EndRule(behind.Length, records)
 
     /// <summary>Notes the pairs of the rules of a context subtable.</summary>
     /// <param name="builder">The builder.</param>
@@ -206,7 +222,7 @@ module internal UnitProver =
             let noted glyph =
                 match Coverage.index coverage glyph with
                 | Covered at when at < sets.Length ->
-                    each (fun (rule: Rule) -> ruleLinks builder (struct (ImmutableArray.Empty, builder.Single)) (builder.Single glyph) (struct (rule.Input, builder.Single)) (struct (ImmutableArray.Empty, builder.Single))) sets[at] 0
+                    each (fun (rule: Rule) -> ruleLinks builder (struct (ImmutableArray.Empty, builder.Single)) (builder.Single glyph) (struct (rule.Input, builder.Single)) (struct (ImmutableArray.Empty, builder.Single)) rule.Records) sets[at] 0
                 | Covered _ | NotCovered -> ()
             each noted (Coverage.glyphs coverage) 0
         | ClassRules (coverage, classDef, sets, _) ->
@@ -214,9 +230,11 @@ module internal UnitProver =
             let named = classSet builder (classSets builder classDef)
             let noted klass (ruleSet: ImmutableArray<Rule>) =
                 let first = builder.Shared(covered, named (uint32 klass))
-                each (fun (rule: Rule) -> ruleLinks builder (struct (ImmutableArray.Empty, named)) first (struct (rule.Input, named)) (struct (ImmutableArray.Empty, named))) ruleSet 0
+                each (fun (rule: Rule) -> ruleLinks builder (struct (ImmutableArray.Empty, named)) first (struct (rule.Input, named)) (struct (ImmutableArray.Empty, named)) rule.Records) ruleSet 0
             eachAt noted sets 0
-        | CoverageRule (input, _) -> links builder (coverageSet builder) input 1 0 -1 |> ignore
+        | CoverageRule (input, records) ->
+            links builder (coverageSet builder) input 1 0 -1 |> ignore
+            builder.EndRule(0, records)
 
     /// <summary>Notes the pairs of the rules of a chained context subtable.</summary>
     /// <param name="builder">The builder.</param>
@@ -227,7 +245,7 @@ module internal UnitProver =
             let noted glyph =
                 match Coverage.index coverage glyph with
                 | Covered at when at < sets.Length ->
-                    each (fun (rule: ChainRule) -> ruleLinks builder (struct (rule.Backtrack, builder.Single)) (builder.Single glyph) (struct (rule.ChainInput, builder.Single)) (struct (rule.Lookahead, builder.Single))) sets[at] 0
+                    each (fun (rule: ChainRule) -> ruleLinks builder (struct (rule.Backtrack, builder.Single)) (builder.Single glyph) (struct (rule.ChainInput, builder.Single)) (struct (rule.Lookahead, builder.Single)) rule.ChainRecords) sets[at] 0
                 | Covered _ | NotCovered -> ()
             each noted (Coverage.glyphs coverage) 0
         | ChainClassRules (coverage, backtrackClasses, inputClasses, lookaheadClasses, sets, _) ->
@@ -237,14 +255,15 @@ module internal UnitProver =
             let ahead = classSet builder (classSets builder lookaheadClasses)
             let noted klass (ruleSet: ImmutableArray<ChainRule>) =
                 let first = builder.Shared(covered, inside (uint32 klass))
-                each (fun (rule: ChainRule) -> ruleLinks builder (struct (rule.Backtrack, behind)) first (struct (rule.ChainInput, inside)) (struct (rule.Lookahead, ahead))) ruleSet 0
+                each (fun (rule: ChainRule) -> ruleLinks builder (struct (rule.Backtrack, behind)) first (struct (rule.ChainInput, inside)) (struct (rule.Lookahead, ahead)) rule.ChainRecords) ruleSet 0
             eachAt noted sets 0
-        | ChainCoverageRule (backtrack, input, lookahead, _) ->
+        | ChainCoverageRule (backtrack, input, lookahead, records) ->
             let named = coverageSet builder
             links builder named backtrack -1 (backtrack.Length - 1) -1
             |> links builder named input 1 0
             |> links builder named lookahead 1 0
             |> ignore
+            builder.EndRule(backtrack.Length, records)
 
     /// <summary>Notes the lookups the rules of a context subtable nest.</summary>
     /// <param name="walk">The walk.</param>
@@ -301,6 +320,9 @@ module internal UnitProver =
     /// <param name="lookups">The lookups of the map.</param>
     /// <returns>The lookups.</returns>
     let private reachedBy (nests: LookupWalk -> 'S -> unit) (table: LayoutTable<'S>) (lookups: ImmutableArray<LookupMap>) =
+        let across = LookupWalk(table.Lookups.Length)
+        each (fun (lookup: LookupMap) -> match lookup.PerSyllable with | true -> () | false -> across.Reach lookup.LookupIndex) lookups 0
+        walkAll nests table across
         let walk = LookupWalk(table.Lookups.Length)
         each (fun (lookup: LookupMap) -> walk.Reach lookup.LookupIndex) lookups 0
         walkAll nests table walk
@@ -311,12 +333,13 @@ module internal UnitProver =
         let order = Array.init table.Lookups.Length id |> Array.filter walk.IsReached
         { Table = table
           Masks = Sealed.init table.Lookups.Length (fun index -> match walk.IsReached index with | true -> maskOf index | false -> 0u)
+          Confined = Sealed.init table.Lookups.Length (fun index -> not (across.IsReached index))
           Order = ImmutableArray.CreateRange order }
 
     /// <summary>The glyph properties the flags of a lookup skip: any flag that skips some marks counts as skipping all.</summary>
     /// <param name="props">The lookup's flags.</param>
     /// <returns>The property bits.</returns>
-    let private skippedBy (props: uint32) =
+    let internal skippedBy (props: uint32) =
         let classes = uint16 (props &&& LookupFlag.IgnoreFlags)
         match props &&& (LookupFlag.UseMarkFilteringSet ||| LookupFlag.MarkAttachmentType) with
         | 0u -> classes
@@ -355,7 +378,8 @@ module internal UnitProver =
             let components = match ligature.Components.IsDefault with | true -> ImmutableArray.Empty | false -> ligature.Components
             builder.Step(first, ligature.LigGlyph, EveryMask, bits)
             each (fun glyph -> builder.Step(glyph, ligature.LigGlyph, EveryMask, bits)) components 0
-            links builder builder.Single components 1 0 (builder.Single first) |> ignore
+            links builder builder.Single components 1 0 (link builder -1 (builder.Single first)) |> ignore
+            builder.EndRule(0, ImmutableArray.Empty)
         each noted ligatures 0
 
     /// <summary>Does something with every glyph a coverage holds and its place.</summary>
@@ -387,7 +411,8 @@ module internal UnitProver =
         | SubstChainContext rules -> chainLinks builder rules
         | ReverseChainSingle (coverage, backtrack, lookahead, substitutes) ->
             eachCovered coverage (fun glyph at -> match at < substitutes.Length with | true -> builder.Step(glyph, substitutes[at], EveryMask, KeepsBits) | false -> ())
-            ruleLinks builder (struct (backtrack, coverageSet builder)) (coverageSet builder coverage) (struct (ImmutableArray.Empty, coverageSet builder)) (struct (lookahead, coverageSet builder))
+            builder.Backwards ()
+            ruleLinks builder (struct (backtrack, coverageSet builder)) (coverageSet builder coverage) (struct (ImmutableArray.Empty, coverageSet builder)) (struct (lookahead, coverageSet builder)) ImmutableArray.Empty
         | SubstPending _ -> builder.Refuse ()
 
     /// <summary>Whether an anchor is there.</summary>
@@ -408,7 +433,7 @@ module internal UnitProver =
         builder.Close ()
 
     /// <summary>Notes the pairs of a glyph pair subtable, and with second values each second beside every glyph: HarfBuzz then flags the glyph after the second
-    /// as well.</summary>
+    /// as well, also one the lookup skips.</summary>
     /// <param name="builder">The builder.</param>
     /// <param name="glyphCount">The glyphs of the font.</param>
     /// <param name="coverage">The first glyphs.</param>
@@ -421,14 +446,15 @@ module internal UnitProver =
             | false -> ()
             | true ->
                 each (fun second -> builder.AddRange(second, second)) (seconds.Slice(starts[at], starts[at + 1] - starts[at])) 0
-                let beside = builder.Close ()
-                builder.Pair(builder.Single glyph, beside)
-                match format2 with
-                | 0us -> ()
-                | _ ->
-                    builder.AddRange(0u, uint32 glyphCount - 1u)
-                    builder.Pair(beside, builder.Close ())
+                builder.Pair(builder.Single glyph, builder.Close ())
         eachCovered coverage noted
+        match format2 with
+        | 0us -> ()
+        | _ ->
+            each (fun second -> builder.AddRange(second, second)) seconds 0
+            let flagged = builder.Close ()
+            builder.AddRange(0u, uint32 glyphCount - 1u)
+            builder.PairNext(flagged, builder.Close ())
 
     /// <summary>The value-format bits that name a device, whose value a record's plain fields do not tell.</summary>
     [<Literal>]
@@ -520,13 +546,55 @@ module internal UnitProver =
             let props = builder.Attached gdef.GlyphProps
             let skipped = skippedIn gsub substitutions.Order ||| skippedIn gpos positionings.Order ||| builder.SkippedToAttach
             let stops (glyph: uint32) = glyph < uint32 glyphCount && props[int glyph] &&& skipped = 0us
-            each (fun index -> each (fun (subtable: SubtableAccel<SubstSubtable>) -> substNoted builder stops substitutions.Masks[index] subtable.Subtable) gsub.Lookups[index].Value.Subtables 0) substitutions.Order 0
+            let substitution index =
+                builder.Confine substitutions.Confined[index]
+                each (fun (subtable: SubtableAccel<SubstSubtable>) -> substNoted builder stops substitutions.Masks[index] subtable.Subtable) gsub.Lookups[index].Value.Subtables 0
+            each substitution substitutions.Order 0
+            builder.Confine false
             each (fun index -> each (fun (subtable: SubtableAccel<PosSubtable>) -> posNoted builder glyphCount subtable.Subtable) gpos.Lookups[index].Value.Subtables 0) positionings.Order 0
             match builder.Refused || skipped &&& GlyphPropsBits.Base <> 0us with
             | true -> ValueNone
             | false -> ValueSome (builder.Finish(props, skipped))
 
-    /// <summary>What the proof says of a character: how it joins, and whether a line with it is served at all. The Syriac joining types, whose forms
+    /// <summary>Whether a GSUB lookup reads more glyphs than the one it changes.</summary>
+    /// <param name="subtable">A subtable of the lookup.</param>
+    /// <returns>True for ligatures and contexts.</returns>
+    let private readsSeveral (subtable: SubstSubtable) =
+        match subtable with
+        | LigatureSubst _ | SubstContext _ | SubstChainContext _ | ReverseChainSingle _ -> true
+        | SingleDelta _ | SingleList _ | Multiple _ | Alternate _ | SubstPending _ -> false
+
+    /// <summary>The rules of a plan that can match glyphs of two syllables: those of the lookups that are not confined to one, whole.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="font">The font.</param>
+    /// <returns>The rules, or none when a table has a subtable or a rule the proof does not cover.</returns>
+    let crossingRules (plan: OtShapePlan) (font: Font) =
+        let gsub = font.Ot.Gsub.Value
+        let gpos = font.Ot.Gpos.Value
+        let glyphCount = font.Ot.Gdef.Value.GlyphProps.Length
+        match glyphCount = 0 || glyphCount > int UInt16.MaxValue with
+        | true -> ValueNone
+        | false ->
+            let crossing = plan.Map.GsubLookups |> Seq.filter (fun lookup -> not lookup.PerSyllable) |> ImmutableArray.CreateRange
+            let substitutions = reachedBy substNests gsub crossing
+            let positionings = reachedBy posNests gpos plan.Map.GposLookups
+            let builder = NeighbourBuilder(glyphCount)
+            builder.Keep(Array.init gsub.Lookups.Length (fun index -> substitutions.Masks[index] <> 0u && Seq.exists (fun (subtable: SubtableAccel<SubstSubtable>) -> readsSeveral subtable.Subtable) gsub.Lookups[index].Value.Subtables))
+            let noted (reached: ReachedLookups<'S>) places (note: 'S -> unit) index =
+                let props = reached.Table.Lookups[index].Value.Props
+                builder.Open(props, skippedBy props, reached.Masks[index] = EveryMask, places)
+                each (fun (subtable: SubtableAccel<'S>) -> note subtable.Subtable) reached.Table.Lookups[index].Value.Subtables 0
+                builder.CloseLookup ()
+            each (noted substitutions false (substNoted builder (fun _ -> true) 0u)) substitutions.Order 0
+            let placed subtable =
+                attachesNoted builder subtable
+                posNoted builder glyphCount subtable
+            each (noted positionings true placed) positionings.Order 0
+            match builder.Refused with
+            | true -> ValueNone
+            | false -> ValueSome (builder.FinishCrossing ())
+
+    /// <summary>What the proof says of a character of an Arabic line: how it joins, and whether a line with it is served at all. The Syriac joining types, whose forms
     /// depend on two letters before, the fraction slash, the pictographs and any mark the joining does not look through are not.</summary>
     /// <param name="codepoint">The character.</param>
     /// <returns>The kind.</returns>
@@ -545,29 +613,54 @@ module internal UnitProver =
         | JoiningDual -> LetterKind.Served ||| LetterKind.JoinsAfter ||| LetterKind.JoinsBefore ||| ignorable
         | _ -> 0uy
 
-    /// <summary>What the proof says of the served characters, by block, the first block being that of the characters it does not serve.</summary>
-    /// <param name="served">Whether a character is served.</param>
-    /// <returns>The kinds.</returns>
-    let private kindsOf (served: uint32 -> bool) =
-        let kindAt slot =
-            match slot < UnitProof.BlockSize with
-            | true -> 0uy
-            | false ->
-                let codepoint = servedBlocks[slot / UnitProof.BlockSize - 1] + uint32 (slot % UnitProof.BlockSize)
-                match served codepoint with
-                | true -> kindOf codepoint
-                | false -> 0uy
-        Array.init ((servedBlocks.Length + 1) * UnitProof.BlockSize) kindAt
+    /// <summary>What the proof says of a character of a Thai line, in which nothing joins. The shaper splits a sara am into a nikhahit, which it moves back over the
+    /// marks above the base, and a sara aa, and merges their clusters with that of the character before them: so a sara am belongs to the letter
+    /// before it as a mark does. A character the nikhahit moves over that is no mark, U+0E3B, would let it reach the letter before that one, and is not
+    /// served.</summary>
+    /// <param name="codepoint">The character.</param>
+    /// <returns>The kind.</returns>
+    let internal thaiKindOf (codepoint: uint32) =
+        let kind = kindOf codepoint &&& ~~~(LetterKind.JoinsBefore ||| LetterKind.JoinsAfter)
+        match Thai.isSaraAm codepoint, Thai.isAboveBaseMark codepoint && kind &&& LetterKind.Transparent = 0uy with
+        | true, _ -> LetterKind.Served ||| LetterKind.Transparent
+        | false, true -> 0uy
+        | false, false -> kind
 
-    /// <summary>For each block of sixteen characters its number among the served ones, zero for the others.</summary>
-    let private blockNumbers = lazy (Array.init 4096 (fun block -> byte (servedBlocks.IndexOf(uint32 block * uint32 UnitProof.BlockSize) + 1)))
+    /// <summary>What the proof says of a character of a line.</summary>
+    /// <param name="writing">The writing of the line.</param>
+    /// <param name="codepoint">The character.</param>
+    /// <returns>The kind.</returns>
+    let private kindIn writing codepoint =
+        match writing with
+        | ArabicWriting -> kindOf codepoint
+        | ThaiWriting -> thaiKindOf codepoint
 
-    /// <summary>The kinds of the served characters in a font with a space.</summary>
-    let private everyKind = lazy (kindsOf (fun _ -> true))
+    /// <summary>The characters the proof serves in the lines of a writing. A default ignorable is served only where the font has a space to put for it, since one
+    /// that is deleted gives its cluster to a neighbour, across a boundary if need be.</summary>
+    /// <param name="writing">The writing.</param>
+    /// <param name="ranges">The ranges of the characters.</param>
+    /// <returns>The characters.</returns>
+    let private charactersOf writing ranges =
+        let blocks = blocksOf ranges
+        let kindsOf (served: uint32 -> bool) =
+            let kindAt slot =
+                match slot < UnitProof.BlockSize with
+                | true -> 0uy
+                | false ->
+                    let codepoint = blocks[slot / UnitProof.BlockSize - 1] + uint32 (slot % UnitProof.BlockSize)
+                    match served codepoint with
+                    | true -> kindIn writing codepoint
+                    | false -> 0uy
+            Array.init ((blocks.Length + 1) * UnitProof.BlockSize) kindAt
+        { Numbers = Array.init 4096 (fun block -> byte (blocks.IndexOf(uint32 block * uint32 UnitProof.BlockSize) + 1))
+          Every = kindsOf (fun _ -> true)
+          Visible = kindsOf (fun codepoint -> not (Unicode.isDefaultIgnorable codepoint)) }
 
-    /// <summary>The kinds of the served characters in a font without a space: a default ignorable is served only where the font has a space to put for it,
-    /// since one that is deleted gives its cluster to a neighbour, across a boundary if need be.</summary>
-    let private visibleKind = lazy (kindsOf (fun codepoint -> not (Unicode.isDefaultIgnorable codepoint)))
+    /// <summary>The characters served in Arabic lines.</summary>
+    let private arabicCharacters = lazy (charactersOf ArabicWriting arabicRanges)
+
+    /// <summary>The characters served in Thai lines.</summary>
+    let private thaiCharacters = lazy (charactersOf ThaiWriting thaiRanges)
 
     /// <summary>What a character decomposes to, all the way down, the first part the one that stands for the letter.</summary>
     /// <param name="codepoint">The character.</param>
@@ -605,6 +698,16 @@ module internal UnitProver =
         | ValueSome _ -> mapped
         | ValueNone -> struct (0u, bits) :: mapped
 
+    /// <summary>The glyphs a character of a line can be before the lookups: those of its parts for a Thai sara am, which the shaper always splits.</summary>
+    /// <param name="prover">The prover.</param>
+    /// <param name="codepoint">The character.</param>
+    /// <param name="bits">What the character stands for.</param>
+    /// <returns>The glyphs.</returns>
+    let private glyphsOf (prover: PlanProver) codepoint (bits: byte) =
+        match prover.Writing with
+        | ThaiWriting when Thai.isSaraAm codepoint -> startsOf prover.Font (Thai.nikhahitOf codepoint) bits @ startsOf prover.Font (Thai.saraAaOf codepoint) bits
+        | ThaiWriting | ArabicWriting -> startsOf prover.Font codepoint bits
+
     /// <summary>The masks a letter can have in a joining form: every mask but those of the other forms.</summary>
     /// <param name="prover">The prover.</param>
     /// <param name="kind">What the proof says of the letter.</param>
@@ -626,12 +729,12 @@ module internal UnitProver =
     /// <param name="form">The joining form.</param>
     /// <returns>The proof.</returns>
     let letter (prover: PlanProver) codepoint form =
-        let kind = kindOf codepoint
+        let kind = kindIn prover.Writing codepoint
         let bits =
             match kind &&& (LetterKind.Transparent ||| LetterKind.Ignorable) with
             | 0uy -> KeepsBits
             | _ -> 0uy
-        let starts = startsOf prover.Font codepoint bits |> List.toArray
+        let starts = glyphsOf prover codepoint bits |> List.toArray
         UnitKernel.prove prover.Rules (ReadOnlySpan starts) (maskOf prover kind form) |> Settled.value
 
     /// <summary>The masks of the joining features of a plan the Arabic shaper made without its fallback shaping and without <c>stch</c>, whose glyphs
@@ -647,19 +750,29 @@ module internal UnitProver =
     /// every feature over the whole line and no random choice.</summary>
     /// <param name="plan">The plan.</param>
     /// <returns>True when the lookups are all there is.</returns>
-    let private onlyLookups (plan: OtShapePlan) =
+    let internal onlyLookups (plan: OtShapePlan) =
         let global' (feature: Feature) = feature.Start = Feature.GlobalStart && feature.End = Feature.GlobalEnd
         let random = Seq.exists (fun (lookup: LookupMap) -> lookup.Random) plan.Map.GsubLookups
         not (plan.ApplyMorx || plan.ApplyKerx || plan.ApplyKern || plan.ApplyFallbackKern || plan.ApplyTrak || plan.FallbackGlyphClasses || plan.FallbackMarkPositioning || random)
         && ValueOption.isNone plan.Unicode && Seq.forall global' plan.UserFeatures
 
-    /// <summary>Whether the proof may be made for a plan: an Arabic plan that runs right to left, whose lookups are all there is to its glyphs and
-    /// positions and skip no base glyph.</summary>
+    /// <summary>The writing of the lines of a plan: Arabic that runs right to left, or Thai that runs left to right in a font with a GSUB script for it, without
+    /// which the shaper picks private-use characters by their neighbours.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The writing, or none for any other plan.</returns>
+    let private writingOf (plan: OtShapePlan) =
+        match plan.Props.Script with
+        | Scripts.Arabic when plan.Props.Direction = Rtl && ValueOption.isSome (formsOf plan) -> ValueSome ArabicWriting
+        | Scripts.Thai when plan.Props.Direction = Ltr && plan.Map.FoundGsubScript -> ValueSome ThaiWriting
+        | _ -> ValueNone
+
+    /// <summary>Whether the proof may be made for a plan: one of a writing the proof covers, whose lookups are all there is to its glyphs and positions and
+    /// skip no base glyph.</summary>
     /// <param name="plan">The plan.</param>
     /// <param name="font">The font.</param>
     /// <returns>True when it may.</returns>
     let serves (plan: OtShapePlan) (font: Font) =
-        plan.Props.Script = Scripts.Arabic && plan.Props.Direction = Rtl && ValueOption.isSome (formsOf plan) && onlyLookups plan && not (skipsBases plan font)
+        ValueOption.isSome (writingOf plan) && onlyLookups plan && not (skipsBases plan font)
 
     /// <summary>The prover of the letters of a plan whose proof was made.</summary>
     /// <param name="plan">The plan.</param>
@@ -667,23 +780,29 @@ module internal UnitProver =
     /// <param name="proof">The proof.</param>
     /// <returns>The prover.</returns>
     let proverOf (plan: OtShapePlan) (font: Font) (proof: UnitProof) =
-        { Font = font; Rules = proof.Rules; GlobalMask = plan.Map.GlobalMask; Forms = ValueOption.defaultValue ImmutableArray.Empty (formsOf plan) }
+        { Font = font; Rules = proof.Rules; Writing = ValueOption.defaultValue ArabicWriting (writingOf plan); GlobalMask = plan.Map.GlobalMask; Forms = ValueOption.defaultValue ImmutableArray.Empty (formsOf plan) }
 
     /// <summary>The proof of a plan, with no letter proved yet.</summary>
     /// <param name="plan">The plan.</param>
     /// <param name="font">The font.</param>
     /// <returns>The proof, or none when the plan is one the proof does not cover.</returns>
     let create (plan: OtShapePlan) (font: Font) =
-        match (match serves plan font with | true -> rules plan font | false -> ValueNone) with
-        | ValueNone -> ValueNone
-        | ValueSome rules ->
+        match writingOf plan, (match serves plan font with | true -> rules plan font | false -> ValueNone) with
+        | ValueNone, _ | _, ValueNone -> ValueNone
+        | ValueSome writing, ValueSome rules ->
+            let characters = match writing with | ArabicWriting -> arabicCharacters.Value | ThaiWriting -> thaiCharacters.Value
             let kinds =
                 match Font.nominalGlyph font Space with
-                | ValueSome _ -> everyKind.Value
-                | ValueNone -> visibleKind.Value
-            ValueSome (UnitProof(rules, blockNumbers.Value, kinds))
+                | ValueSome _ -> characters.Every
+                | ValueNone -> characters.Visible
+            ValueSome (UnitProof(rules, characters.Numbers, kinds))
 
-    /// <summary>What the proof of a plan depends on beside the face: the lookups of both tables, each with its mask, and the masks of the plan's letters.</summary>
+    /// <summary>The values of a proof's key before the masks: the count of the substitutions, the mask of the whole line and the script.</summary>
+    [<Literal>]
+    let private KeyHead = 3
+
+    /// <summary>What the proof of a plan depends on beside the face: the writing, the lookups of both tables, each with its mask, and the masks of the plan's
+    /// letters.</summary>
     /// <param name="plan">The plan, one the proof may be made for.</param>
     /// <returns>The key.</returns>
     let private keyOf (plan: OtShapePlan) =
@@ -691,16 +810,24 @@ module internal UnitProver =
         let gsub = plan.Map.GsubLookups
         let gpos = plan.Map.GposLookups
         let valueAt index =
-            match index - 2 - forms.Length with
+            match index - KeyHead - forms.Length with
             | _ when index = 0 -> gsub.Length
             | _ when index = 1 -> int plan.Map.GlobalMask
-            | at when at < 0 -> int forms[index - 2]
+            | _ when index = 2 -> int plan.Props.Script
+            | at when at < 0 -> int forms[index - KeyHead]
             | at ->
                 let lookup = match at / 2 < gsub.Length with | true -> gsub[at / 2] | false -> gpos[at / 2 - gsub.Length]
                 match at % 2 with
                 | 0 -> lookup.LookupIndex
                 | _ -> int lookup.Mask
-        { Positioning = false; Lookups = Sealed.init (2 + forms.Length + 2 * (gsub.Length + gpos.Length)) valueAt }
+        { Positioning = false; Lookups = Sealed.init (KeyHead + forms.Length + 2 * (gsub.Length + gpos.Length)) valueAt }
+
+    /// <summary>The proof another plan of the face that applies the same lookups was given.</summary>
+    /// <param name="plan">The plan, one the proof may be made for.</param>
+    /// <param name="font">The font.</param>
+    /// <returns>The answer, or none when none was made yet.</returns>
+    let known (plan: OtShapePlan) (font: Font) =
+        font.Ot.UnitProofs.TryFind (keyOf plan)
 
     /// <summary>The proof of a plan, made once for the plans of a face that apply the same lookups under the same masks and kept with the face.</summary>
     /// <param name="plan">The plan, one the proof may be made for.</param>
@@ -710,7 +837,7 @@ module internal UnitProver =
         let key = keyOf plan
         match font.Ot.UnitProofs.TryFind key with
         | ValueSome answer -> answer
-        | ValueNone -> font.Ot.UnitProofs.Add(key, ProofAnswer(create plan font))
+        | ValueNone -> font.Ot.UnitProofs.Add(key, ProofAnswer(create plan font, ValueNone))
 
 /// <summary>The prover a scan calls, a struct so that the scan is specialised for it.</summary>
 [<Struct; NoEquality; NoComparison>]

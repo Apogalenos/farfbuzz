@@ -66,6 +66,10 @@ module internal SimpleRun =
     [<Literal>]
     let private TagLast = 0xE007Fu
 
+    /// <summary>The last code point, <c>0x10FFFF</c>.</summary>
+    [<Literal>]
+    let private LastCodepoint = 0x10FFFFu
+
     /// <summary>The no-break hyphen, <c>U+2011</c>, which a font without a glyph for it replaces with the hyphen.</summary>
     [<Literal>]
     let private NoBreakHyphen = 0x2011u
@@ -95,6 +99,34 @@ module internal SimpleRun =
             match unicode &&& ~~~UnicodeProps.GenCatMask = 0us && codepoint <> FractionSlash && not (isRuleCodepoint codepoint) with
             | true -> ValueSome unicode
             | false -> ValueNone
+
+    /// <summary>The bits of a kept simple code point that hold its glyph plus 2.</summary>
+    [<Literal>]
+    let private KeptGlyph = 0x00FFFFFFu
+
+    /// <summary>The bits below the general category of a kept simple code point.</summary>
+    [<Literal>]
+    let private KeptCategoryShift = 24
+
+    /// <summary>The bits below the glyph class of a kept simple code point, whose lowest bit is not kept.</summary>
+    [<Literal>]
+    let private KeptClassShift = 28
+
+    /// <summary>The glyph class bits a kept simple code point has room for, those of a base glyph and of a ligature.</summary>
+    [<Literal>]
+    let private KeptClasses = 0x0006us
+
+    /// <summary>What a face's pages keep of a code point it was asked for: 1 for one that is not simple, that the font does not map or whose glyph is a mark, else the
+    /// glyph plus 2, the general category, all there is to the properties of a simple code point, and the class the face gives the glyph.</summary>
+    /// <param name="unicode">The packed properties, none for a code point that is not simple.</param>
+    /// <param name="glyph">The glyph, none for a code point the font does not map.</param>
+    /// <param name="klass">The class bits the face gives the glyph.</param>
+    /// <returns>The entry.</returns>
+    let internal keptEntry (unicode: uint16 voption) (glyph: uint32 voption) (klass: uint16) =
+        match unicode, glyph with
+        | ValueSome unicode, ValueSome glyph when glyph < KeptGlyph - 2u && klass &&& ~~~KeptClasses = 0us ->
+            (uint32 klass <<< KeptClassShift) ||| (uint32 (unicode &&& UnicodeProps.GenCatMask) <<< KeptCategoryShift) ||| (glyph + 2u)
+        | ValueSome _, _ | ValueNone, _ -> 1u
 
     /// <summary>The glyph class a glyph ends with: the synthesized base class when the plan synthesizes classes, else the
     /// GDEF class when the face has glyph classes, else none, <c>_hb_ot_layout_set_glyph_props</c> followed by
@@ -129,6 +161,8 @@ module internal SimpleRun =
         val XMult: int64
         val AcceptsMisses: bool
         val NotFound: uint32
+        val KeptLow: uint32 array
+        val Kept: SimplePages
 
         /// <summary>Creates the decision for a font, for a kernel that gives up at the first code point the font does not map.</summary>
         /// <param name="font">The font.</param>
@@ -144,11 +178,13 @@ module internal SimpleRun =
         new (font: Font, synthesize: bool, acceptsMisses: bool, notFound: uint32) =
             let mtx = font.Ot.Hmtx.Value
             let gdef = font.Ot.Gdef.Value
+            let cmap = font.Ot.Cmap.Value
+            let kept = match cmap.Simple.TryGet () with | ValueSome held -> held | ValueNone -> cmap.Simple.Set (SimplePages())
             let hasMetrics = Hmtx.hasData mtx
             let embolden = font.XStrength <> 0 && not font.EmboldenInPlace
             { Font = font
-              Cmap = font.Ot.Cmap.Value
-              Low = Cmap.lowGlyphs font.Ot.Cmap.Value
+              Cmap = cmap
+              Low = Cmap.lowGlyphs cmap
               Gdef = gdef
               Mtx = mtx
               Ascii = UnicodeProps.latinTable
@@ -161,7 +197,9 @@ module internal SimpleRun =
               Embolden = embolden
               XMult = font.XMult
               AcceptsMisses = acceptsMisses
-              NotFound = notFound }
+              NotFound = notFound
+              KeptLow = kept.Low
+              Kept = kept }
 
         /// <summary>Reads the default horizontal advance of a glyph, <c>hb_ot_position_default</c>'s horizontal branch.</summary>
         /// <param name="glyph">The glyph.</param>
@@ -207,10 +245,55 @@ module internal SimpleRun =
         /// <returns>The glyph, or none when the code point does not qualify as simple.</returns>
         [<MethodImpl(MethodImplOptions.AggressiveInlining)>]
         member this.GlyphOf (codepoint: uint32, metrics: ReadOnlySpan<byte>) =
+            let low = this.KeptLow
+            let entry =
+                match codepoint < uint32 low.Length, codepoint <= LastCodepoint with
+                | true, _ -> low[int codepoint]
+                | false, true -> this.Kept.Pages.Read codepoint
+                | false, false -> 1u
+            match entry with
+            | 0u -> this.KeepOf (codepoint, metrics)
+            | 1u -> this.ReadOf (codepoint, metrics)
+            | kept -> this.OfKept (kept, metrics)
+
+        /// <summary>The glyph of an entry of the face's pages.</summary>
+        /// <param name="kept">The entry, <see cref="keptEntry"/>.</param>
+        /// <param name="metrics">The bytes of the horizontal metrics.</param>
+        /// <returns>The glyph.</returns>
+        [<MethodImpl(MethodImplOptions.AggressiveInlining)>]
+        member this.OfKept (kept: uint32, metrics: ReadOnlySpan<byte>) =
+            let glyph = (kept &&& KeptGlyph) - 2u
+            let klass = match this.Synthesize with | true -> GlyphPropsBits.Base | false -> uint16 (kept >>> KeptClassShift) &&& KeptClasses
+            ValueSome
+                { SimpleProps =
+                    { UnicodeProps = uint16 (kept >>> KeptCategoryShift) &&& UnicodeProps.GenCatMask
+                      GlyphClass = klass
+                      LigProps = 0uy
+                      Syllable = 0uy
+                      ShaperCategory = 0uy
+                      ShaperAuxiliary = 0uy
+                      GlyphIndex = glyph }
+                  SimpleAdvance = this.AdvanceOf (glyph, metrics) }
+
+        /// <summary>Classifies one code point from the tables of its properties and of the face.</summary>
+        /// <param name="codepoint">The code point.</param>
+        /// <param name="metrics">The bytes of the horizontal metrics.</param>
+        /// <returns>The glyph, or none when the code point does not qualify as simple.</returns>
+        member this.ReadOf (codepoint: uint32, metrics: ReadOnlySpan<byte>) =
             match simpleUnicode this.Ascii codepoint, this.NominalOf codepoint with
             | ValueSome unicode, ValueSome glyph -> this.ClassOf (glyph, unicode, metrics)
             | ValueNone, _ -> ValueNone
             | ValueSome unicode, ValueNone -> this.MissOf (codepoint, unicode, metrics)
+
+        /// <summary>Classifies one code point and keeps what the face's pages keep of it.</summary>
+        /// <param name="codepoint">The code point, below U+110000.</param>
+        /// <param name="metrics">The bytes of the horizontal metrics.</param>
+        /// <returns>The glyph, or none when the code point does not qualify as simple.</returns>
+        member this.KeepOf (codepoint: uint32, metrics: ReadOnlySpan<byte>) =
+            let glyph = this.NominalOf codepoint
+            let klass = match this.HasClasses, glyph with | true, ValueSome glyph -> Gdef.glyphProps this.Gdef glyph | true, ValueNone | false, _ -> 0us
+            this.Kept.Write (codepoint, keptEntry (simpleUnicode this.Ascii codepoint) glyph klass)
+            this.ReadOf (codepoint, metrics)
 
         /// <summary>The glyph the cmap gives a code point, <see cref="Cmap.nominalGlyph"/>, read from the face's table of U+0000 to U+20FF
         /// held in the decision when the code point is in it, so that a letter of a script below U+2100 costs one read.</summary>
@@ -246,6 +329,10 @@ module internal SimpleRun =
         interface ISimpleClassifier with
             [<MethodImpl(MethodImplOptions.AggressiveInlining)>]
             member this.Classify (glyph, unicode, metrics) = this.ClassOf (glyph, unicode, metrics)
+
+        interface IDirectGlyphs with
+            member this.Replaced (glyph, props) = Matching.setGlyphClass this.Gdef this.HasClasses glyph 0us false false props
+            member this.DirectAdvance (glyph, metrics) = this.AdvanceOf (glyph, metrics)
 
         interface ISimpleGlyphs with
             [<MethodImpl(MethodImplOptions.AggressiveInlining)>]
@@ -706,8 +793,19 @@ module internal SimpleRun =
             match arrays.Covered with
             | true -> Engine.admit otPlan font plan.GsubGlyphLookups globalMask run.Flags (arrays.KernelInfos.AsSpan())
             | false -> struct (false, { Known = false; Candidates = UInt64.MaxValue; GlyphDigest = Digest.empty })
+        let struct (outcome, left) =
+            match substitutes && font.SlantXY = 0f with
+            | false -> struct (DirectOutcome.Refused, budget)
+            | true ->
+                let infos = Sealed.ownedArray arrays.KernelInfos
+                let glyphs = SimpleGlyphs(font, otPlan.FallbackGlyphClasses)
+                DirectLookups.tryApply plan otPlan font admission run.Flags run.ClusterLevel glyphs infos (Sealed.ownedArray arrays.KernelProps) (Sealed.ownedArray arrays.KernelPositions) infos.Length budget
+        let substitutes = substitutes && outcome = DirectOutcome.Refused
+        let budget = left
+        let limits = (let struct (maxLen, _) = limits in struct (maxLen, left))
         let positions = Sealed.anyGlyphIn plan.GposCovered (arrays.KernelInfos.AsSpan())
         match substitutes || positions with
+        | false when outcome = DirectOutcome.Changed -> positionedLean otPlan font run arrays left
         | false -> struct (NoLookupApplies, Ok (settled otPlan run arrays))
         | true ->
             match substitutes || font.SlantXY <> 0f with
@@ -1268,11 +1366,13 @@ module internal SimpleRun =
         match plan.Ot with
         | ValueNone -> ValueNone
         | ValueSome otPlan ->
-            match isSimplePlan otPlan run || isHangulPlan otPlan run, isFlippedPlan otPlan run, isBackwardPlan otPlan run with
-            | true, _, _ -> shapeSimple plan otPlan font run false
-            | false, true, _ -> shapeFlipped plan otPlan font run
-            | false, false, true -> shapeBackward plan otPlan font run
-            | false, false, false -> shapeAat plan otPlan font run
+            match isSimplePlan otPlan run || isHangulPlan otPlan run with
+            | true -> shapeSimple plan otPlan font run false
+            | false ->
+                match isFlippedPlan otPlan run, isBackwardPlan otPlan run with
+                | true, _ -> shapeFlipped plan otPlan font run
+                | false, true -> shapeBackward plan otPlan font run
+                | false, false -> shapeAat plan otPlan font run
 
     /// <summary>Shapes a simple run: the kernel runs when the plan and the run qualify, and gives up at the first code
     /// point that is not simple.</summary>

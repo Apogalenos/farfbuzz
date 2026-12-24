@@ -272,6 +272,17 @@ let tests =
                 Expect.equal info.Codepoint 20u "the first random alternate is index 2"
             | _ -> failtest "expected a random alternate"
         }
+        test "an empty alternate set never matches, at random or by number" {
+            let subtable = Alternate (singleCoverage 5u, Sealed.ofSpan (ReadOnlySpan [| glyphs [] |]))
+            let missed (mask: uint32) random =
+                let cursor = cursorOf (infoOf 5u mask) (propsOf ()) 1u
+                match GsubApply.trySubtable emptyGdef false 0xFFu random subtable &cursor with
+                | GsubMiss -> true
+                | _ -> false
+            Expect.isTrue (missed 0xFFu true) "at random"
+            Expect.isTrue (missed 0xFFu false) "the largest number without the random feature"
+            Expect.isTrue (missed 1u true) "the first alternate"
+        }
         test "single substitution non-matching not-gated allocates nothing" {
             let font = Font.create Face.empty
             let table = singleTableOf (CoverageGlyphs (Sealed.ofSpan (ReadOnlySpan [| 0xFFFFu |]))) 1u

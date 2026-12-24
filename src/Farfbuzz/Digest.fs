@@ -37,6 +37,12 @@ module internal Digest =
     /// <summary>The full digest, in which every glyph may be present.</summary>
     let full = { M0 = UInt64.MaxValue; M1 = UInt64.MaxValue; M2 = UInt64.MaxValue }
 
+    /// <summary>Whether a digest is the full one, which rules no glyph out.</summary>
+    /// <param name="digest">The digest.</param>
+    /// <returns>True when every bit is set.</returns>
+    let isFull (digest) =
+        digest.M0 = maskAll && digest.M1 = maskAll && digest.M2 = maskAll
+
     /// <summary>Sets the bit one glyph contributes to one mask.</summary>
     /// <param name="shift">The mask's shift.</param>
     /// <param name="glyph">The glyph.</param>

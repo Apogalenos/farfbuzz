@@ -379,6 +379,29 @@ type internal IHangulGlyphs =
     /// <returns>True when the glyph is zero width.</returns>
     abstract ZeroWidth: codepoint: uint32 -> bool
 
+/// <summary>What the decomposition of the sara am asks of the Thai shaper: the characters that take part and what a sara am splits into.</summary>
+type internal ISaraAmGlyphs =
+    /// <summary>Whether a character is a sara am, <c>IS_SARA_AM</c>.</summary>
+    /// <param name="codepoint">The character.</param>
+    /// <returns>True for the Thai and the Lao one.</returns>
+    abstract IsSaraAm: codepoint: uint32 -> bool
+    /// <summary>Whether a character is a mark the nikhahit moves over, <c>IS_ABOVE_BASE_MARK</c>.</summary>
+    /// <param name="codepoint">The character.</param>
+    /// <returns>True for a mark above the base.</returns>
+    abstract IsAboveBase: codepoint: uint32 -> bool
+    /// <summary>The nikhahit of a sara am, <c>NIKHAHIT_FROM_SARA_AM</c>.</summary>
+    /// <param name="codepoint">The sara am.</param>
+    /// <returns>The nikhahit.</returns>
+    abstract Nikhahit: codepoint: uint32 -> uint32
+    /// <summary>The sara aa of a sara am, <c>SARA_AA_FROM_SARA_AM</c>.</summary>
+    /// <param name="codepoint">The sara am.</param>
+    /// <returns>The sara aa.</returns>
+    abstract SaraAa: codepoint: uint32 -> uint32
+    /// <summary>The properties of the nikhahit of a sara am: those of a mark that continues its grapheme.</summary>
+    /// <param name="props">The properties of the sara am.</param>
+    /// <returns>The properties.</returns>
+    abstract NikhahitProps: props: GlyphProps -> GlyphProps
+
 /// <summary>What the page of a presence table asks of the font to be built: whether it maps a code point.</summary>
 type internal IGlyphProbe =
     /// <summary>Whether the font maps a code point, <c>font->has_glyph</c>.</summary>
@@ -393,13 +416,47 @@ type internal ILookupWatch =
     /// success: the syllable reuse learns through it what each lookup did.</summary>
     /// <param name="index">The lookup's position in the program.</param>
     /// <param name="serial">The serial after the lookup.</param>
-    /// <param name="props">The properties of the run after the lookup.</param>
-    abstract After: index: int * serial: byte * props: ReadOnlySpan<GlyphProps> -> unit
+    /// <param name="infos">The glyphs of the run after the lookup.</param>
+    /// <param name="props">Their properties.</param>
+    abstract After: index: int * serial: byte * infos: ReadOnlySpan<GlyphInfo> * props: ReadOnlySpan<GlyphProps> -> unit
 
     /// <summary>Sees a ligature id made, <c>_hb_allocate_lig_id</c> in <c>ligate_input</c>: the syllable reuse puts it down to the unit whose
     /// clusters hold the ligature's.</summary>
     /// <param name="cluster">The cluster of the ligature glyph.</param>
     abstract Allocated: cluster: uint32 -> unit
+
+    /// <summary>Sees a range of flags a chained rule sets that gives a glyph one it lacked, <c>unsafe_to_break_from_outbuffer</c>. The range starts in the output and
+    /// ends in the input, so what the rules of the same lookup added to the line before it or took from it moves one end and not the other, and a range that
+    /// comes out as negative or as longer than the limit is not set at all.</summary>
+    /// <param name="cluster">The cluster of the glyph at the cursor.</param>
+    /// <param name="distance">The end of the range less its start.</param>
+    /// <param name="grown">The glyphs the lookup had added to the run before the range, negative for those it had taken from it.</param>
+    abstract Reached: cluster: uint32 * distance: int * grown: int -> unit
+
+    /// <summary>Sees a rule with a context applied, whose nested lookups may have changed the count of the glyphs.</summary>
+    /// <param name="cluster">The cluster of the glyph at the cursor before the rule was applied.</param>
+    /// <param name="change">The glyphs the rule added, negative for those it took.</param>
+    /// <param name="grown">The glyphs the lookup has added to the run so far, those of the rule among them.</param>
+    abstract Applied: cluster: uint32 * change: int * grown: int -> unit
+
+    /// <summary>Sees a glyph deleted with whose cluster no glyph beside it is left, <c>delete_glyph</c>: the first glyph of a run gives the cluster to the glyph after
+    /// it, any other to none.</summary>
+    /// <param name="first">Whether nothing was before the glyph.</param>
+    abstract Dropped: first: bool -> unit
+
+/// <summary>Sees a run through the windows of lookups between the pauses of a plan.</summary>
+type internal IWindowWatch =
+    inherit ILookupWatch
+
+    /// <summary>Starts a window of lookups.</summary>
+    /// <param name="lookups">The count of them.</param>
+    /// <param name="crossing">Whether one of them can reach across a boundary of syllables.</param>
+    /// <param name="glyphs">The glyphs before the window.</param>
+    /// <param name="classes">Their properties.</param>
+    abstract Enter: lookups: int * crossing: bool * glyphs: ReadOnlySpan<GlyphInfo> * classes: ReadOnlySpan<GlyphProps> -> unit
+
+    /// <summary>Ends a window of lookups.</summary>
+    abstract Leave: unit -> unit
 
 /// <summary>What the properties pass asks of the Unicode tables for a code point beyond its small table.</summary>
 type internal IPlainProps =
@@ -696,10 +753,19 @@ module internal Sealed =
         let count = utf8Count source
         let infos = GC.AllocateUninitializedArray<GlyphInfo> count
         let mutable at = 0
-        for index in 0 .. count - 1 do
-            let struct (value, width) = wellFormedUtf8 source at
-            infos[index] <- { Codepoint = value; Mask = 0u; Cluster = uint32 (clusterBase + at); Var1 = 0u; Var2 = 0u }
-            at <- at + width
+        let mutable index = 0
+        while index < infos.Length do
+            let lead = uint32 source[at]
+            match lead >= 0xE0u && lead < 0xF0u && at + 2 < source.Length with
+            | true ->
+                let value = ((lead &&& 0x0Fu) <<< 12) ||| ((uint32 source[at + 1] &&& 0x3Fu) <<< 6) ||| (uint32 source[at + 2] &&& 0x3Fu)
+                infos[index] <- { Codepoint = value; Mask = 0u; Cluster = uint32 (clusterBase + at); Var1 = 0u; Var2 = 0u }
+                at <- at + 3
+            | false ->
+                let struct (value, width) = wellFormedUtf8 source at
+                infos[index] <- { Codepoint = value; Mask = 0u; Cluster = uint32 (clusterBase + at); Var1 = 0u; Var2 = 0u }
+                at <- at + width
+            index <- index + 1
         publish infos
 
     /// <summary>The words of one page of a presence table: the answers of a probe for the 256 code points of a block, one bit each, the
@@ -1253,7 +1319,7 @@ module internal Sealed =
 
     /// <summary>The glyph-flag range limit above which a flag request is ignored.</summary>
     [<Literal>]
-    let private MaxGlyphFlagRange = 255
+    let MaxGlyphFlagRange = 255
 
     /// <summary>The nesting budget a GSUB lookup starts with, <c>HB_MAX_NESTING_LEVEL</c> (src/hb-limits.hh:53).</summary>
     [<Literal>]
@@ -1960,6 +2026,9 @@ module internal Sealed =
         match survives with
         | true -> machine.Idx <- machine.Idx + 1
         | false ->
+            match machine.Watch with
+            | null -> ()
+            | watch -> watch.Dropped(machine.OutLen = 0)
             match machine.OutLen > 0 with
             | true ->
                 mergeClusterBackward &machine cluster
@@ -3067,6 +3136,48 @@ module internal Sealed =
                 machine.Nesting <- machine.Nesting - 1
                 true
 
+    /// <summary>Whether a glyph of a range lacks a flag that a range of flags would give it, which spares the glyphs of its first cluster.</summary>
+    /// <param name="infos">The glyphs.</param>
+    /// <param name="start">The first glyph.</param>
+    /// <param name="finish">The glyph after the last.</param>
+    /// <param name="cluster">The first cluster.</param>
+    /// <returns>True when one does.</returns>
+    let private lacksFlags (infos: GlyphInfo array) (start: int) (finish: int) (cluster: uint32) =
+        let flags = GlyphFlagUnsafeToBreak ||| GlyphFlagUnsafeToConcat
+        let mutable lacks = false
+        let mutable index = start
+        while not lacks && index < finish do
+            lacks <- infos[index].Cluster <> cluster && infos[index].Mask &&& flags <> flags
+            index <- index + 1
+        lacks
+
+    /// <summary>Tells the watch of the run, when it has one, of the range of flags a chained rule is about to set, unless every glyph has them.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="start">The first glyph, in the output.</param>
+    /// <param name="finish">The glyph after the last, in the input.</param>
+    let private tellReach (machine: byref<Machine>) (start: int) (finish: int) =
+        match machine.Watch with
+        | null -> ()
+        | watch ->
+            let outInfo = outInfoArray &machine
+            let stop = min finish machine.Len
+            let cluster = infosFindMinCluster machine.Info machine.Idx stop UInt32.MaxValue machine.ClusterLevel
+            let cluster = infosFindMinCluster outInfo start machine.OutLen cluster machine.ClusterLevel
+            match lacksFlags outInfo start machine.OutLen cluster || lacksFlags machine.Info machine.Idx stop cluster with
+            | true -> watch.Reached(machine.Info[machine.Idx].Cluster, finish - start, machine.OutLen - machine.Idx)
+            | false -> ()
+
+    /// <summary>Tells the watch of the run, when it has one, that a rule with a context was applied.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="cluster">The cluster of the glyph at the cursor before the rule was applied.</param>
+    /// <param name="before">The glyphs the output was ahead of the input then.</param>
+    let private tellApplied (machine: byref<Machine>) (cluster: uint32) (before: int) =
+        match machine.Watch with
+        | null -> ()
+        | watch ->
+            let grown = machine.OutLen - machine.Idx
+            watch.Applied(cluster, grown - before, grown)
+
     /// <summary>Applies one step of the nested-lookup recursion: <c>apply_lookup</c>
     /// (src/hb-ot-layout-gsubgpos.hh:2731-2873), the match handling of <c>context_apply_lookup</c> and
     /// <c>chain_context_apply_lookup</c>, and <c>dispatch_recurse_func</c> (src/hb-ot-layout-gsub-table.hh:88-110). The
@@ -3109,9 +3220,14 @@ module internal Sealed =
             touch &machine
             applyOwed &machine outcome.Owed
             match outcome.Chain with
-            | true -> unsafeToBreakFromOutbuffer &machine outcome.StartIndex outcome.EndIndex
+            | true ->
+                tellReach &machine outcome.StartIndex outcome.EndIndex
+                unsafeToBreakFromOutbuffer &machine outcome.StartIndex outcome.EndIndex
             | false -> unsafeToBreak &machine machine.Idx outcome.MatchEnd
+            let cluster = machine.Info[machine.Idx].Cluster
+            let grown = machine.OutLen - machine.Idx
             applyNested &program &machine (WorkRecords (outcome.InputCount, outcome.Records, outcome.MatchEnd)) settings positions
+            tellApplied &machine cluster grown
             match outcome.AfterConcat > machine.Idx with
             | true -> lookupUnsafeToConcat &machine machine.Idx outcome.AfterConcat
             | false -> ()
@@ -3747,7 +3863,7 @@ module internal Sealed =
         | watch ->
             match machine.DigestStale || machine.Serial <> serialBefore with
             | true ->
-                watch.After(index, machine.Serial, inputProps &machine)
+                watch.After(index, machine.Serial, inputInfos &machine, inputProps &machine)
                 machine.Successful
             | false -> machine.Successful
 
@@ -6156,6 +6272,161 @@ module internal Sealed =
             gposLeanForward covered[position] tables[position] multiplier &machine
             remaining <- remaining &&& (remaining - 1UL)
         machine.MaxOps
+
+    /// <summary>Whether the glyphs on one side of an index are in the sets a rule names for them.</summary>
+    /// <param name="sets">The sets, nearest first.</param>
+    /// <param name="infos">The glyphs.</param>
+    /// <param name="count">The glyphs of the run.</param>
+    /// <param name="first">The index of the nearest glyph.</param>
+    /// <param name="step">The step from one glyph to the next, minus one backwards.</param>
+    /// <returns>True when every set holds its glyph.</returns>
+    let private directSide (sets: ImmutableArray<ImmutableArray<uint64>>) (infos: GlyphInfo array) (count: int) (first: int) (step: int) =
+        let mutable matched = true
+        let mutable at = first
+        let mutable next = 0
+        while matched && next < sets.Length do
+            matched <-
+                at >= 0
+                && at < count
+                && (let glyph = infos[at].Codepoint
+                    let words = sets[next]
+                    let word = int (glyph >>> 6)
+                    word < words.Length && (words[word] >>> int (glyph &&& 63u)) &&& 1UL <> 0UL)
+            at <- at + step
+            next <- next + 1
+        matched
+
+    /// <summary>The first rule of a lookup that matches at an index.</summary>
+    /// <param name="rules">The rules.</param>
+    /// <param name="infos">The glyphs.</param>
+    /// <param name="count">The glyphs of the run.</param>
+    /// <param name="index">The index.</param>
+    /// <returns>The rule's index, or minus one.</returns>
+    let private directRuleAt (rules: ImmutableArray<DirectRule>) (infos: GlyphInfo array) (count: int) (index: int) =
+        let glyph = infos[index].Codepoint
+        let mutable found = -1
+        let mutable next = 0
+        while found < 0 && next < rules.Length do
+            let rule = rules[next]
+            match glyph < uint32 rule.RuleDecisions.Length && rule.RuleDecisions[int glyph] <> 0 with
+            | false -> ()
+            | true ->
+                match directSide rule.RuleBefore infos count (index - 1) -1 && directSide rule.RuleAfter infos count (index + 1) 1 with
+                | true -> found <- next
+                | false -> ()
+            next <- next + 1
+        found
+
+    /// <summary>Flags the glyphs a chained rule read unsafe to break, <c>unsafe_to_break_from_outbuffer</c> on a run edited in place.</summary>
+    /// <param name="infos">The glyphs.</param>
+    /// <param name="start">The first glyph read.</param>
+    /// <param name="index">The glyph the rule matched at.</param>
+    /// <param name="finish">The end of the glyphs read.</param>
+    /// <param name="level">The cluster level.</param>
+    /// <param name="maxOps">The operation budget.</param>
+    /// <returns>The operation budget left.</returns>
+    let private directFlags (infos: GlyphInfo array) (start: int) (index: int) (finish: int) (level: ClusterLevel) (maxOps: int) =
+        let mask = GlyphFlagUnsafeToBreak ||| GlyphFlagUnsafeToConcat
+        let cluster = infosFindMinCluster infos start index (infosFindMinCluster infos index finish UInt32.MaxValue level) level
+        let struct (between, _) = infosSetGlyphFlags infos start index cluster mask level maxOps true
+        let struct (left, _) = infosSetGlyphFlags infos index finish cluster mask level between true
+        left
+
+    /// <summary>Applies one lookup of rules on single glyphs in place, from the start of a run to its end: the result of the general loop in the glyphs, their
+    /// properties, their flags and the operation budget, with the default advance of every glyph it replaces.</summary>
+    /// <param name="glyphs">The font.</param>
+    /// <param name="rules">The rules of the lookup.</param>
+    /// <param name="metrics">The bytes of the horizontal metrics.</param>
+    /// <param name="infos">The glyphs, which all carry the lookup's mask and none of which is a mark or default ignorable.</param>
+    /// <param name="props">The glyph properties.</param>
+    /// <param name="positions">The default positions.</param>
+    /// <param name="count">The glyphs of the run.</param>
+    /// <param name="level">The cluster level.</param>
+    /// <param name="maxOps">The operation budget, which the caller has checked cannot run out.</param>
+    /// <returns>Whether some rule matched, and the operation budget left.</returns>
+    let runDirectRules<'G when 'G : struct and 'G :> IDirectGlyphs> (glyphs: 'G) (rules: ImmutableArray<DirectRule>) (metrics: ReadOnlySpan<byte>) (infos: GlyphInfo array) (props: GlyphProps array) (positions: GlyphPosition array) (count: int) (level: ClusterLevel) (maxOps: int) =
+        let mutable left = maxOps
+        let mutable matched = false
+        let mutable index = 0
+        while index < count do
+            match directRuleAt rules infos count index with
+            | -1 -> ()
+            | found ->
+                let rule = rules[found]
+                matched <- true
+                match rule.RuleChained with
+                | false -> ()
+                | true -> left <- directFlags infos (index - rule.RuleBefore.Length) index (index + 1 + rule.RuleAfter.Length) level left
+                match rule.RuleRecurses with
+                | false -> ()
+                | true -> left <- left - 1
+                match rule.RuleDecisions[int infos[index].Codepoint] with
+                | -1 -> ()
+                | decision ->
+                    let glyph = uint32 (decision - 1)
+                    props[index] <- glyphs.Replaced(glyph, props[index])
+                    infos[index] <- { infos[index] with Codepoint = glyph }
+                    positions[index] <- { XAdvance = glyphs.DirectAdvance(glyph, metrics); YAdvance = 0; XOffset = 0; YOffset = 0; Var = 0u }
+            index <- index + 1
+        struct (matched, left)
+
+    /// <summary>Whether a glyph some lookup covers is followed by a glyph of a set, on a run of which the lookup skips no glyph.</summary>
+    /// <param name="glyphLookups">For each glyph, a bit per position of the map whose lookup covers it.</param>
+    /// <param name="position">The position of the lookup.</param>
+    /// <param name="seconds">The set.</param>
+    /// <param name="infos">The glyphs.</param>
+    /// <returns>True when one is.</returns>
+    let anyPairOf (glyphLookups: ImmutableArray<uint64>) (position: int) (seconds: ImmutableArray<uint64>) (infos: ReadOnlySpan<GlyphInfo>) =
+        let mutable found = false
+        let mutable index = 1
+        while not found && index < infos.Length do
+            let first = infos[index - 1].Codepoint
+            let second = infos[index].Codepoint
+            let word = int (second >>> 6)
+            found <-
+                word < seconds.Length
+                && (seconds[word] >>> int (second &&& 63u)) &&& 1UL <> 0UL
+                && first < uint32 glyphLookups.Length
+                && (glyphLookups[int first] >>> position) &&& 1UL <> 0UL
+            index <- index + 1
+        found
+
+    /// <summary>What the rule of a lookup makes of every glyph it starts at, one entry for each glyph up to the last.</summary>
+    /// <param name="covered">The glyphs the rule starts at, one bit each.</param>
+    /// <param name="decide">The entry of a glyph.</param>
+    /// <returns>The entries, 0 for a glyph the rule does not start at; none at all when it starts at no glyph or at one beyond <see cref="PerGlyphTableLimit"/>.</returns>
+    let directDecisions (covered: ImmutableArray<uint64>) (decide: uint32 -> int) =
+        let mutable top = covered.Length - 1
+        while top >= 0 && covered[top] = 0UL do
+            top <- top - 1
+        let last = match top with | -1 -> PerGlyphTableLimit | _ -> top * 64 + 63 - BitOperations.LeadingZeroCount covered[top]
+        match last >= PerGlyphTableLimit with
+        | true -> Array.empty<int>
+        | false ->
+            let decisions = Array.zeroCreate<int> (last + 1)
+            for glyph in 0 .. last do
+                match (covered[glyph >>> 6] >>> (glyph &&& 63)) &&& 1UL with
+                | 0UL -> ()
+                | _ -> decisions[glyph] <- decide (uint32 glyph)
+            decisions
+
+    /// <summary>The words of a dense set of glyphs, one bit each, from glyphs in any order.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <returns>The words.</returns>
+    let denseOfAny (glyphs: ReadOnlySpan<uint32>) =
+        let mutable last = 0u
+        for glyph in glyphs do
+            last <- max last glyph
+        let words = Array.zeroCreate<uint64> (int (last >>> 6) + 1)
+        for glyph in glyphs do
+            words[int (glyph >>> 6)] <- words[int (glyph >>> 6)] ||| (1UL <<< int (glyph &&& 63u))
+        publish words
+
+    /// <summary>The array behind an immutable array that the caller made in this call and has shared with no one, for a loop that edits it in place.</summary>
+    /// <param name="items">The immutable array.</param>
+    /// <returns>The array.</returns>
+    let ownedArray (items: ImmutableArray<'T>) =
+        nonNull (ImmutableCollectionsMarshal.AsArray items)
 
     /// <summary>The cursive attachment type, <c>ATTACH_TYPE_CURSIVE</c>.</summary>
     [<Literal>]
@@ -10694,6 +10965,85 @@ module internal Sealed =
         hangulLoop font &initial
         finishRun &initial (initial.Passive && initial.Successful && initial.MaxOps = initial.InitialMaxOps) input.Positions
 
+    /// <summary>The sara am of a line, which each take one glyph more once they are decomposed.</summary>
+    /// <param name="glyphs">The characters that take part.</param>
+    /// <param name="infos">The characters of the line.</param>
+    /// <returns>Their count.</returns>
+    let countSaraAm<'G when 'G : struct and 'G :> ISaraAmGlyphs> (glyphs: 'G) (infos: ReadOnlySpan<GlyphInfo>) =
+        let mutable count = 0
+        for index in 0 .. infos.Length - 1 do
+            match glyphs.IsSaraAm infos[index].Codepoint with
+            | true -> count <- count + 1
+            | false -> ()
+        count
+
+    /// <summary>Copies the glyphs up to the next sara am into the output.</summary>
+    /// <param name="glyphs">The characters that take part.</param>
+    /// <param name="machine">The machine, whose output has room for the whole line.</param>
+    let private saraAmSkip<'G when 'G : struct and 'G :> ISaraAmGlyphs> (glyphs: 'G) (machine: byref<Machine>) =
+        let mutable next = machine.Idx
+        while next < machine.Len && not (glyphs.IsSaraAm machine.Info[next].Codepoint) do
+            next <- next + 1
+        let count = next - machine.Idx
+        Array.Copy(machine.Info, machine.Idx, machine.OutInfo, machine.OutLen, count)
+        Array.Copy(machine.Props, machine.Idx, machine.OutProps, machine.OutLen, count)
+        machine.Idx <- next
+        machine.OutLen <- machine.OutLen + count
+
+    /// <summary>Decomposes the current sara am into the output, moves its nikhahit over the marks above the base and merges their clusters, the body of the
+    /// loop of <c>preprocess_text_thai</c>.</summary>
+    /// <param name="glyphs">The characters that take part.</param>
+    /// <param name="machine">The machine, on a sara am, whose output has room for the whole line.</param>
+    let private saraAmSplit<'G when 'G : struct and 'G :> ISaraAmGlyphs> (glyphs: 'G) (machine: byref<Machine>) =
+        let info = machine.Info[machine.Idx]
+        let props = machine.Props[machine.Idx]
+        let mark = machine.OutLen
+        machine.OutInfo[mark] <- { info with Codepoint = glyphs.Nikhahit info.Codepoint }
+        machine.OutProps[mark] <- glyphs.NikhahitProps props
+        machine.OutInfo[mark + 1] <- { info with Codepoint = glyphs.SaraAa info.Codepoint }
+        machine.OutProps[mark + 1] <- props
+        machine.Idx <- machine.Idx + 1
+        machine.OutLen <- mark + 2
+        let mutable start = mark
+        while start > 0 && glyphs.IsAboveBase machine.OutInfo[start - 1].Codepoint do
+            start <- start - 1
+        match start < mark with
+        | true ->
+            mergeOutClusters &machine start machine.OutLen
+            moveOutput &machine mark start
+        | false -> ()
+        match start > 0 with
+        | true -> mergeOutGraphemeClusters &machine (start - 1) machine.OutLen
+        | false -> ()
+
+    /// <summary>Decomposes the sara am of a run whose arrays this call's caller made and keeps no other reference to, <c>preprocess_text_thai</c>'s first loop: the
+    /// output is one array of the length the line will have, written once and published without a copy. The result is that of the pass of
+    /// <c>Thai.preprocess</c>.</summary>
+    /// <param name="input">The run fields the machine reads: a successful run without positions, with as many properties as glyphs, that may grow by the
+    /// count.</param>
+    /// <param name="glyphs">The characters that take part.</param>
+    /// <param name="count">The sara am of the line, one at least.</param>
+    /// <returns>The run fields the machine produces.</returns>
+    let runSaraAmOwned<'G when 'G : struct and 'G :> ISaraAmGlyphs> (input: RunInput) (glyphs: 'G) (count: int) =
+        let mutable machine = newMachine input Digest.empty false true
+        machine.Info <- nonNull (ImmutableCollectionsMarshal.AsArray input.Infos)
+        machine.Props <- nonNull (ImmutableCollectionsMarshal.AsArray input.Props)
+        machine.Materialized <- true
+        machine.Passive <- false
+        clearOutput &machine
+        machine.OutInfo <- GC.AllocateUninitializedArray<GlyphInfo>(machine.Len + count)
+        machine.OutProps <- GC.AllocateUninitializedArray<GlyphProps>(machine.Len + count)
+        machine.OutIsSeparate <- true
+        machine.ScratchFlags <- machine.ScratchFlags ||| ScratchFlags.HasContinuations
+        saraAmSkip glyphs &machine
+        while machine.Idx < machine.Len && machine.Successful do
+            saraAmSplit glyphs &machine
+            saraAmSkip glyphs &machine
+        match machine.Successful with
+        | true -> syncFinalize &machine
+        | false -> syncReset &machine
+        finishRun &machine false input.Positions
+
     /// <summary>Sets the masks of the jamo features, in place, <c>setup_masks_hangul</c>: a glyph gets the mask of the feature its properties
     /// name, and a jamo has <c>calt</c> cleared; a glyph that is no jamo and has no feature, a syllable or any other letter, is not written.</summary>
     /// <param name="ljmo">The mask of <c>ljmo</c>.</param>
@@ -12772,6 +13122,28 @@ type internal CmapPages() =
                 | existing -> existing
             | existing -> existing
         System.Threading.Volatile.Write(&page[int (codepoint &&& 0xFFu)], entry)
+
+/// <summary>What the simple-run kernel keeps of the code points of a face it was asked for: a flat table for U+0000 to U+20FF, which holds the letters of most
+/// scripts, and pages for the rest. An entry is 0 until its code point is asked for; it is a pure function of the face, so two threads that store one entry store
+/// the same value.</summary>
+[<Sealed; AllowNullLiteral>]
+type internal SimplePages() =
+    let low: uint32 array = Array.zeroCreate 0x2100
+    let pages = CmapPages()
+
+    /// <summary>The table of U+0000 to U+20FF.</summary>
+    member _.Low = low
+
+    /// <summary>The pages of every other code point.</summary>
+    member _.Pages = pages
+
+    /// <summary>Stores the entry of a code point.</summary>
+    /// <param name="codepoint">The code point, below U+110000.</param>
+    /// <param name="entry">The entry.</param>
+    member _.Write (codepoint: uint32, entry: uint32) =
+        match codepoint < uint32 low.Length with
+        | true -> low[int codepoint] <- entry
+        | false -> pages.Write (codepoint, entry)
 
 /// <summary>Advances read from a metrics table in one pass.</summary>
 [<RequireQualifiedAccess>]
@@ -16728,6 +17100,10 @@ module internal WatchMarks =
     [<Literal>]
     let Sensitive = 8uy
 
+    /// <summary>A rule with a context changed the count of the unit's glyphs.</summary>
+    [<Literal>]
+    let Swung = 16uy
+
     /// <summary>The allocations a watch makes room for when a line makes its first ligature id.</summary>
     [<Literal>]
     let FirstAllocations = 4
@@ -17007,7 +17383,8 @@ type internal LineWatch(props: ImmutableArray<GlyphProps>, lineUnits: LineUnit a
     member private _.Apart (before: int) (after: int) =
         before < 0 || after >= units || ids[WatchMarks.First * units + after] &&& ids[WatchMarks.Ever * units + before] = 0uy
 
-    /// <summary>Whether a unit may be learned from the run: the run is not refused, no id the unit made is one it held, the ids it made differ
+    /// <summary>Whether a unit may be learned from the run: the run is not refused, no rule with a context changed the count of the unit's glyphs, which moves the ranges of
+    /// flags of the units after it, no id the unit made is one it held, the ids it made differ
     /// from one another unless no glyph of it was a ligature component (the lookups then compare none of them, and a line rebuilt from it must
     /// give the twins one id), and no lookup could compare an id of the unit before with one of its own: what the unit before does reaches it only so,
     /// and what it does reaches the unit after only in that unit's glyphs, which that unit's own guard answers for.</summary>
@@ -17026,7 +17403,7 @@ type internal LineWatch(props: ImmutableArray<GlyphProps>, lineUnits: LineUnit a
         let free =
             (distinct || ids[WatchMarks.Marks * units + unit] &&& WatchMarks.Component = 0uy) && made &&& ids[WatchMarks.Held * units + unit] = 0uy
             && unitIds.Length <= SyllableReuseKernel.MaxOwnAllocations
-        not refused && free && this.Apart (unit - 1) unit
+        not refused && ids[WatchMarks.Marks * units + unit] &&& WatchMarks.Swung = 0uy && free && this.Apart (unit - 1) unit
 
     /// <summary>Looks at the run after a pause, where no id is allocated; after the final reordering, notes for each unit whether its last
     /// glyph is a letter or a mark and whether it starts with a pre-base matra.</summary>
@@ -17055,8 +17432,9 @@ type internal LineWatch(props: ImmutableArray<GlyphProps>, lineUnits: LineUnit a
         /// one unit whose glyphs gained it; when no unit or more than one did, every unit that holds it is refused, and the run when none does.</summary>
         /// <param name="index">The lookup's position in the window.</param>
         /// <param name="after">The serial after the lookup.</param>
+        /// <param name="_infos">The glyphs of the run, which the watch has no use for.</param>
         /// <param name="glyphs">The properties of the run.</param>
-        member _.After(index, after, glyphs) =
+        member _.After(index, after, _infos, glyphs) =
             see glyphs
             let mutable count = 0
             while current <> after && count < waiting do
@@ -17081,6 +17459,28 @@ type internal LineWatch(props: ImmutableArray<GlyphProps>, lineUnits: LineUnit a
             allocations[allocated] <- int64 (unitOfCluster cluster) <<< 40
             allocated <- allocated + 1
             waiting <- waiting + 1
+
+        /// <summary>Refuses the run when a range of flags was moved by what was added to the run before it, or was longer than the limit: the lines rebuilt from units
+        /// have none that adds.</summary>
+        /// <param name="_cluster">The cluster of the glyph at the cursor, which the watch has no use for.</param>
+        /// <param name="distance">The end of the range less its start.</param>
+        /// <param name="grown">The glyphs the lookup had added to the run before the range.</param>
+        member _.Reached(_cluster, distance, grown) = refused <- refused || grown <> 0 || distance > Sealed.MaxGlyphFlagRange
+
+        /// <summary>Marks the unit whose rule changed the count of its glyphs.</summary>
+        /// <param name="cluster">The cluster of the glyph at the cursor before the rule was applied.</param>
+        /// <param name="change">The glyphs added or taken.</param>
+        /// <param name="_grown">The glyphs the lookup has added so far, which the watch has no use for.</param>
+        member _.Applied(cluster, change, _grown) =
+            match change with
+            | 0 -> ()
+            | _ ->
+                let at = WatchMarks.Marks * units + unitOfCluster cluster
+                ids[at] <- ids[at] ||| WatchMarks.Swung
+
+        /// <summary>Refuses the run: whether the cluster of a deleted glyph goes to the next one depends on where in the line the glyph is.</summary>
+        /// <param name="_first">Whether nothing was before the glyph, which the watch has no use for.</param>
+        member _.Dropped(_first) = refused <- true
 
 /// <summary>Learning the units of a line from its own run of the reused region.</summary>
 [<RequireQualifiedAccess>]
@@ -17362,8 +17762,146 @@ type internal NeighbourRules(rowOf: uint16 array, rows: uint64 array, heads: int
     /// <returns>The bytes.</returns>
     member _.Bytes = rowOf.Length * 2 + rows.Length * 8 + heads.Length * 4 + edges.Length * 16
 
-/// <summary>Collects the glyph sets, the neighbouring pairs of sets and the steps of the lookups of a plan into <see cref="NeighbourRules"/>. A set
-/// is put together glyph by glyph in one scratch set and then named; equal sets have one name.</summary>
+/// <summary>The sizes of what is kept of the rules that can match glyphs of two syllables.</summary>
+[<RequireQualifiedAccess>]
+module internal CrossingLimits =
+    /// <summary>The sets of the longest rule: a plan with a longer one is refused.</summary>
+    [<Literal>]
+    let LongestRule = 64
+
+    /// <summary>The bits the sets with the fewest glyphs share when there are more sets than bits.</summary>
+    [<Literal>]
+    let SharedBits = 64
+
+    /// <summary>The bit added to the flags of a lookup another one applies, which a mark filtering set of so high a number has too: its rules start at any glyph they
+    /// are applied at, for HarfBuzz asks only the lookups of the plan whether they skip the glyph at the cursor.</summary>
+    [<Literal>]
+    let Nested = 0x80000000u
+
+/// <summary>A rule kept whole: the glyph sets it matches one after the other, from the farthest of its backtrack to the last of its lookahead.</summary>
+[<Struct; NoEquality; NoComparison>]
+type internal KeptRule =
+    { First: int  // where its sets start among those of all rules
+      Count: int
+      Back: int  // how many of them are its backtrack
+      RuleFlags: uint32  // the flags of its lookup
+      Mixed: bool  // it can meet glyphs its lookup changed and glyphs it did not in any order: the rule of a nested lookup, or of one applied from the end
+      Placing: bool  // a rule of GPOS
+      Loose: bool }  // after its first record another nests a lookup that reads several glyphs, some of which the first may have changed
+
+/// <summary>One side of a place where a boundary can cut a rule: the sets on that side, from the one beside the cut outwards.</summary>
+[<Struct; NoEquality; NoComparison>]
+type internal RuleSide =
+    { Near: int  // the place of the set beside the cut among those of all rules
+      Reads: int  // how many sets there are on this side
+      ReadsChanged: int  // how many of them are met in one state of the glyphs when the lookup changes them on the way, zero when that is all of them
+      SideFlags: uint32
+      SidePlacing: bool }
+
+/// <summary>A side of a cut with the bit both sides of the cut set.</summary>
+[<Struct; NoEquality; NoComparison>]
+type internal SideItem =
+    { Side: int
+      Bit: int
+      NextItem: int }  // the next item with the same set beside the cut, negative for the last
+
+/// <summary>The rules of a plan's lookups that can match glyphs of two syllables, each cut at every place a boundary can fall in it. A cut has a bit; what is
+/// at the left of a boundary sets it when its last glyphs can be the rule's sets before the cut, and what is at the right when its first glyphs can
+/// be those after it, so that no rule reaches across a boundary whose sides share no bit. Beyond <see cref="NeighbourRules.Capacity"/> cuts the bits stand
+/// for the set before the cut, which only makes more boundaries count as crossed. Built once and never changed, but for the items of a glyph, which are
+/// put together the first time it is met.</summary>
+[<Sealed>]
+type internal CrossingRules(glyphCount: int, sequences: int array, sets: uint64 array array, lone: int array, sides: RuleSide array, leftItems: SideItem array, rightItems: SideItem array, leftHeads: int array, rightHeads: int array, far: uint64 array, loose: KeptRule array, attaching: bool array, passable: uint16, cuts: int) =
+    let leftOf: (int array | null) array = Array.zeroCreate glyphCount
+    let rightOf: (int array | null) array = Array.zeroCreate glyphCount
+
+    /// <summary>Whether a set has a glyph.</summary>
+    /// <param name="name">The set's name.</param>
+    /// <param name="glyph">The glyph, one of the font's.</param>
+    /// <returns>True when it has.</returns>
+    member _.Has (name: int, glyph: int) =
+        match lone[name] with
+        | held when held >= 0 -> held = glyph
+        | _ -> sets[name][glyph >>> 6] &&& (1UL <<< (glyph &&& 63)) <> 0UL
+
+    /// <summary>The items whose set beside the cut has a glyph, put together when no one asked for them yet.</summary>
+    /// <param name="held">The items by glyph.</param>
+    /// <param name="heads">The first item by set.</param>
+    /// <param name="items">The items.</param>
+    /// <param name="glyph">The glyph.</param>
+    /// <returns>The items' numbers.</returns>
+    member private this.Of (held: (int array | null) array, heads: int array, items: SideItem array, glyph: uint32) =
+        match glyph < uint32 glyphCount with
+        | false -> Array.empty
+        | true ->
+            match System.Threading.Volatile.Read(&held[int glyph]) with
+            | null ->
+                let found = List<int>()
+                for name in 0 .. heads.Length - 1 do
+                    match heads[name] >= 0 && this.Has(name, int glyph) with
+                    | false -> ()
+                    | true ->
+                        let mutable item = heads[name]
+                        while item >= 0 do
+                            found.Add item
+                            item <- items[item].NextItem
+                let made = found.ToArray()
+                System.Threading.Volatile.Write(&held[int glyph], made)
+                made
+            | made -> made
+
+    /// <summary>The cuts whose set before the boundary has a glyph.</summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <returns>The numbers of the items at the left.</returns>
+    member this.LeftOf (glyph: uint32) = this.Of(leftOf, leftHeads, leftItems, glyph)
+
+    /// <summary>The cuts whose set after the boundary has a glyph.</summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <returns>The numbers of the items at the right.</returns>
+    member this.RightOf (glyph: uint32) = this.Of(rightOf, rightHeads, rightItems, glyph)
+
+    /// <summary>The names of the sets of all rules, one rule after the other.</summary>
+    /// <returns>The names.</returns>
+    member _.Sequences = sequences
+
+    /// <summary>The sides of the cuts.</summary>
+    /// <returns>The sides.</returns>
+    member _.Sides = sides
+
+    /// <summary>The items at the left of the cuts.</summary>
+    /// <returns>The items.</returns>
+    member _.LeftItems = leftItems
+
+    /// <summary>The items at the right of the cuts.</summary>
+    /// <returns>The items.</returns>
+    member _.RightItems = rightItems
+
+    /// <summary>The bits of the rules whose lookup skips bases or ligatures, which can reach over whole syllables.</summary>
+    /// <returns>The words.</returns>
+    member _.Far = far
+
+    /// <summary>Whether some rule can reach over whole syllables.</summary>
+    /// <returns>True when one can.</returns>
+    member val ReachesFar = ReadOnlySpan<uint64>(far).ContainsAnyExcept 0UL
+
+    /// <summary>The loose rules, what one becomes being only known where none can match.</summary>
+    /// <returns>The rules.</returns>
+    member _.Loose = loose
+
+    /// <summary>For each glyph whether a lookup attaches it to one before it.</summary>
+    /// <returns>The answers.</returns>
+    member _.Attaching = attaching
+
+    /// <summary>The glyph properties some lookup skips.</summary>
+    /// <returns>The property bits.</returns>
+    member _.Passable = passable
+
+    /// <summary>The cuts the rules came to.</summary>
+    /// <returns>The count.</returns>
+    member _.Cuts = cuts
+
+/// <summary>Collects the glyph sets, the neighbouring pairs of sets and the steps of the lookups of a plan into <see cref="NeighbourRules"/>, or its rules
+/// whole into <see cref="CrossingRules"/>. A set is put together glyph by glyph in one scratch set and then named; equal sets have one name.</summary>
 [<Sealed>]
 type internal NeighbourBuilder(glyphCount: int) =
     let words = (glyphCount + 63) >>> 6
@@ -17384,6 +17922,17 @@ type internal NeighbourBuilder(glyphCount: int) =
     let mutable refused = false
     let attaching: bool array = Array.zeroCreate glyphCount
     let mutable attaches = false
+    let mutable confined = false
+    let mutable keeping = false
+    let mutable reading: bool array = Array.empty
+    let mutable flags = 0u
+    let mutable mixed = false
+    let mutable placing = false
+    let mutable sequences: int array = Array.zeroCreate 256
+    let mutable opened = 0
+    let mutable closed = 0
+    let mutable passable = 0us
+    let rules = List<KeptRule>()
 
     /// <summary>The hash of a set.</summary>
     /// <param name="set">The set.</param>
@@ -17595,16 +18144,130 @@ type internal NeighbourBuilder(glyphCount: int) =
                 scratch[index] <- left[index] &&& right[index]
             this.Close ()
 
-    /// <summary>Notes that a rule matches a glyph of one set beside a glyph of another.</summary>
+    /// <summary>Says whether the rules noted from now on match glyphs of one syllable only, whose pairs no boundary between two syllables can part.</summary>
+    /// <param name="only">Whether they do.</param>
+    member _.Confine (only: bool) = confined <- only
+
+    /// <summary>Whether the rules are kept whole.</summary>
+    /// <returns>True when they are.</returns>
+    member _.Keeping = keeping
+
+    /// <summary>Keeps the rules noted from now on whole, instead of their neighbouring pairs.</summary>
+    /// <param name="several">For each lookup of the substitutions whether it reads more glyphs than one.</param>
+    member _.Keep (several: bool array) =
+        keeping <- true
+        reading <- several
+
+    /// <summary>Says what lookup the rules noted from now on are of.</summary>
+    /// <param name="props">The lookup's flags.</param>
+    /// <param name="skipped">The glyph properties they skip.</param>
+    /// <param name="nested">Whether a rule nests it.</param>
+    /// <param name="places">Whether it is a lookup of GPOS.</param>
+    member _.Open (props: uint32, skipped: uint16, nested: bool, places: bool) =
+        flags <- (match nested with | true -> props ||| CrossingLimits.Nested | false -> props)
+        mixed <- nested && not places
+        placing <- places
+        match confined with
+        | true -> ()
+        | false -> passable <- passable ||| skipped
+
+    /// <summary>Says that the lookup is applied from the end of the line.</summary>
+    member _.Backwards () = mixed <- true
+
+    /// <summary>Notes the next set of a rule: beside the one before it, or as the next of a rule kept whole.</summary>
+    /// <param name="before">The set before, negative at the start of the rule.</param>
+    /// <param name="set">The set.</param>
+    member this.Link (before: int, set: int) =
+        match keeping with
+        | false when before < 0 -> ()
+        | false -> this.Pair(before, set)
+        | true ->
+            match closed = sequences.Length with
+            | true -> Array.Resize(&sequences, closed * 2)
+            | false -> ()
+            sequences[closed] <- set
+            closed <- closed + 1
+
+    /// <summary>Keeps the rule whose sets were linked, unless it has only one, or one without a glyph, or is confined to a syllable.</summary>
+    /// <param name="back">How many of the sets are its backtrack.</param>
+    /// <param name="records">Its records.</param>
+    member _.EndRule (back: int, records: ImmutableArray<LookupRecord>) =
+        let mutable loose = false
+        for index in 1 .. records.Length - 1 do
+            let nested = int records[index].LookupListIndex
+            loose <- loose || (not placing && nested < reading.Length && reading[nested])
+        let mutable empty = false
+        for index in opened .. closed - 1 do
+            empty <- empty || (lone[sequences[index]] < 0 && not (ReadOnlySpan<uint64>(sets[sequences[index]]).ContainsAnyExcept 0UL))
+        match not keeping || confined || empty || closed - opened < 2 with
+        | true -> closed <- opened
+        | false ->
+            match closed - opened > CrossingLimits.LongestRule with
+            | true -> refused <- true
+            | false -> ()
+            rules.Add { First = opened; Count = closed - opened; Back = back; RuleFlags = flags; Mixed = mixed; Placing = placing; Loose = loose }
+            opened <- closed
+
+    /// <summary>Notes that a rule matches a glyph of one set beside a glyph of another, unless the rule is confined to one syllable.</summary>
     /// <param name="left">The set of the glyph that comes first.</param>
     /// <param name="right">The set of the glyph after it.</param>
     member _.Pair (left: int, right: int) =
-        let word = right >>> 6
-        match word < followers[left].Length with
+        match confined with
         | true -> ()
-        | false -> Array.Resize(&followers[left], max (word + 1) (followers[left].Length * 2))
-        let row = followers[left]
-        row[word] <- row[word] ||| (1UL <<< (right &&& 63))
+        | false ->
+            let word = right >>> 6
+            match word < followers[left].Length with
+            | true -> ()
+            | false -> Array.Resize(&followers[left], max (word + 1) (followers[left].Length * 2))
+            let row = followers[left]
+            row[word] <- row[word] ||| (1UL <<< (right &&& 63))
+
+    /// <summary>Notes that something is done to the glyph right after one of a set, whether the lookup skips it or not.</summary>
+    /// <param name="left">The set of the glyph that comes first.</param>
+    /// <param name="right">The set of the glyph after it.</param>
+    member this.PairNext (left: int, right: int) =
+        match keeping with
+        | false -> this.Pair(left, right)
+        | true ->
+            let own = flags
+            flags <- 0u
+            this.Link(-1, left)
+            this.Link(left, right)
+            this.EndRule(0, ImmutableArray<LookupRecord>.Empty)
+            flags <- own
+
+    /// <summary>Makes rules of the pairs a lookup noted, one for the sets with the same glyphs beside them, when the rules are kept whole.</summary>
+    member this.CloseLookup () =
+        match keeping with
+        | false -> ()
+        | true ->
+            let firsts = Dictionary<int, uint64 array>()
+            let beside: uint64 array = Array.zeroCreate words
+            for name in 0 .. count - 1 do
+                let row = followers[name]
+                match ReadOnlySpan<uint64>(row).ContainsAnyExcept 0UL with
+                | false -> ()
+                | true ->
+                    Array.Clear beside
+                    for word in 0 .. row.Length - 1 do
+                        let mutable left = row[word]
+                        while left <> 0UL do
+                            unite beside ((word <<< 6) + BitOperations.TrailingZeroCount left)
+                            left <- left &&& (left - 1UL)
+                    followers[name] <- Array.empty
+                    let seconds = nameOf beside
+                    let mutable held: uint64 array = Array.empty
+                    match firsts.TryGetValue(seconds, &held) with
+                    | true -> unite held name
+                    | false ->
+                        let made: uint64 array = Array.zeroCreate words
+                        unite made name
+                        firsts[seconds] <- made
+            for pair in firsts do
+                let first = nameOf pair.Value
+                this.Link(-1, first)
+                this.Link(first, pair.Key)
+                this.EndRule(0, ImmutableArray<LookupRecord>.Empty)
 
     /// <summary>Notes a step a glyph can take.</summary>
     /// <param name="source">The glyph.</param>
@@ -17613,6 +18276,7 @@ type internal NeighbourBuilder(glyphCount: int) =
     /// <param name="bits">What the step says of the letter.</param>
     member _.Step (source: uint32, target: uint32, mask: uint32, bits: byte) =
         match source < uint32 glyphCount, target < uint32 glyphCount with
+        | _ when keeping -> ()
         | false, _ -> ()
         | true, false -> refused <- true
         | true, true ->
@@ -17705,6 +18369,126 @@ type internal NeighbourBuilder(glyphCount: int) =
                         rows[at] <- rows[at] ||| (1UL <<< (bit &&& 63))
                         left <- left &&& (left - 1UL)
         NeighbourRules(rowOf, rows, heads, Array.sub edges 0 edgeCount, props, skipped, pairs)
+
+    /// <summary>Whether two sides ask the same of the glyphs.</summary>
+    /// <param name="a">The one side.</param>
+    /// <param name="b">The other side.</param>
+    /// <param name="step">One for the sides at the right of a cut, minus one for those at its left.</param>
+    /// <returns>True when they do.</returns>
+    member private _.SameSide (a: RuleSide, b: RuleSide, step: int) =
+        let mutable index = 0
+        let same = a.Reads = b.Reads && a.ReadsChanged = b.ReadsChanged && a.SideFlags = b.SideFlags && a.SidePlacing = b.SidePlacing
+        while same && index < a.Reads && sequences[a.Near + step * index] = sequences[b.Near + step * index] do
+            index <- index + 1
+        same && index = a.Reads
+
+    /// <summary>The number of a side among those met, to which it is added when none is the same.</summary>
+    /// <param name="known">The sides' numbers by hash.</param>
+    /// <param name="sides">The sides met.</param>
+    /// <param name="side">The side.</param>
+    /// <param name="step">One for the sides at the right of a cut, minus one for those at its left.</param>
+    /// <returns>The number.</returns>
+    member private this.SideOf (known: Dictionary<uint64, int>, sides: List<RuleSide>, side: RuleSide, step: int) =
+        let mutable hash = 14695981039346656037UL ^^^ uint64 side.SideFlags ^^^ (uint64 side.ReadsChanged <<< 32) ^^^ (match side.SidePlacing with | true -> 1UL <<< 48 | false -> 0UL) ^^^ uint64 (step + 1)
+        for index in 0 .. side.Reads - 1 do
+            hash <- (hash ^^^ uint64 sequences[side.Near + step * index]) * 1099511628211UL
+        let mutable number = -1
+        let mutable held = -1
+        while number < 0 do
+            match known.TryGetValue(hash, &held) with
+            | true when this.SameSide(sides[held], side, step) -> number <- held
+            | true -> hash <- hash + 1UL
+            | false ->
+                number <- sides.Count
+                sides.Add side
+                known[hash] <- number
+        number
+
+    /// <summary>The glyphs of a named set.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The count.</returns>
+    member private _.SizeOf (name: int) =
+        let mutable size = 0
+        match lone[name] with
+        | glyph when glyph >= 0 -> size <- 1
+        | _ ->
+            for word in sets[name] do
+                size <- size + BitOperations.PopCount word
+        size
+
+    /// <summary>The bits of cuts too many for one each: a bit for the set before the cut, the sets with the most glyphs having one of their own.</summary>
+    /// <param name="keys">For each cut the set before it, those of GPOS apart from the others.</param>
+    /// <returns>The bits.</returns>
+    member private this.BitsBySet (keys: List<int>) =
+        let distinct = HashSet<int>(keys)
+        let ordered: int array = Array.zeroCreate distinct.Count
+        distinct.CopyTo ordered
+        let sizes: int array = Array.zeroCreate ordered.Length
+        for index in 0 .. ordered.Length - 1 do
+            sizes[index] <- -this.SizeOf(ordered[index] >>> 1)
+        Array.Sort(sizes, ordered)
+        let bitOf = Dictionary<int, int>()
+        let own = match ordered.Length <= NeighbourRules.Capacity with | true -> ordered.Length | false -> NeighbourRules.Capacity - CrossingLimits.SharedBits
+        for index in 0 .. ordered.Length - 1 do
+            bitOf[ordered[index]] <- (match index < own with | true -> index | false -> own + (index - own) % CrossingLimits.SharedBits)
+        let bits: int array = Array.zeroCreate keys.Count
+        for cut in 0 .. keys.Count - 1 do
+            bits[cut] <- bitOf[keys[cut]]
+        bits
+
+    /// <summary>The items of one side of the cuts, each once, and the first of each set beside the cut.</summary>
+    /// <param name="cutSides">For each cut its side.</param>
+    /// <param name="bits">For each cut its bit.</param>
+    /// <param name="sides">The sides.</param>
+    /// <returns>The items and the first item by set, negative for none.</returns>
+    member private _.ItemsOf (cutSides: List<int>, bits: int array, sides: List<RuleSide>) =
+        let heads: int array = Array.create count -1
+        let items = List<SideItem>()
+        let known = HashSet<struct (int * int)>()
+        for cut in 0 .. cutSides.Count - 1 do
+            match known.Add(struct (cutSides[cut], bits[cut])) with
+            | false -> ()
+            | true ->
+                let name = sequences[sides[cutSides[cut]].Near]
+                items.Add { Side = cutSides[cut]; Bit = bits[cut]; NextItem = heads[name] }
+                heads[name] <- items.Count - 1
+        struct (items.ToArray(), heads)
+
+    /// <summary>Cuts the rules kept whole at every place a boundary can fall in them.</summary>
+    /// <returns>The rules.</returns>
+    member this.FinishCrossing () =
+        let sides = List<RuleSide>()
+        let known = Dictionary<uint64, int>()
+        let cuts = Dictionary<struct (int * int), int>()
+        let lefts = List<int>()
+        let rights = List<int>()
+        let keys = List<int>()
+        let loose = List<KeptRule>()
+        let changedOf whole changed = match changed = whole with | true -> 0 | false -> changed
+        for rule in rules do
+            match rule.Loose with
+            | true -> loose.Add rule
+            | false -> ()
+            for cut in 1 .. rule.Count - 1 do
+                let before = match rule.Placing, rule.Mixed with | true, _ -> 0 | false, true -> 1 | false, false -> max 0 (cut - rule.Back)
+                let after = match rule.Placing, rule.Mixed with | true, _ -> 0 | false, true -> 1 | false, false -> max 0 (rule.Back - cut)
+                let left = this.SideOf(known, sides, { Near = rule.First + cut - 1; Reads = cut; ReadsChanged = changedOf cut before; SideFlags = rule.RuleFlags; SidePlacing = rule.Placing }, -1)
+                let right = this.SideOf(known, sides, { Near = rule.First + cut; Reads = rule.Count - cut; ReadsChanged = changedOf (rule.Count - cut) after; SideFlags = rule.RuleFlags; SidePlacing = rule.Placing }, 1)
+                match cuts.TryAdd(struct (left, right), cuts.Count) with
+                | false -> ()
+                | true ->
+                    lefts.Add left
+                    rights.Add right
+                    keys.Add(sequences[rule.First + cut - 1] * 2 + (match rule.Placing with | true -> 1 | false -> 0))
+        let bits = match cuts.Count <= NeighbourRules.Capacity with | true -> Array.init cuts.Count id | false -> this.BitsBySet keys
+        let far: uint64 array = Array.zeroCreate NeighbourRules.Words
+        for cut in 0 .. cuts.Count - 1 do
+            match sides[lefts[cut]].SideFlags &&& uint32 (GlyphPropsBits.Base ||| GlyphPropsBits.Ligature) with
+            | 0u -> ()
+            | _ -> far[bits[cut] >>> 6] <- far[bits[cut] >>> 6] ||| (1UL <<< (bits[cut] &&& 63))
+        let struct (leftItems, leftHeads) = this.ItemsOf(lefts, bits, sides)
+        let struct (rightItems, rightHeads) = this.ItemsOf(rights, bits, sides)
+        CrossingRules(glyphCount, Array.sub sequences 0 closed, Array.sub sets 0 count, Array.sub lone 0 count, sides.ToArray(), leftItems, rightItems, leftHeads, rightHeads, far, loose.ToArray(), attaching, passable, cuts.Count)
 
 /// <summary>What the rules of a plan can see of one letter in one joining form: the pairs whose firsts hold a glyph the letter can be, for the letter
 /// at the left of a boundary, and those whose seconds do, for the letter at its right. A boundary is safe when the two share no bit. The last two
@@ -17806,12 +18590,115 @@ type internal UnitProof(rules: NeighbourRules, blocks: byte array, kinds: byte a
     /// <returns>The letters.</returns>
     member _.Letters = letters
 
-/// <summary>What the question for a plan's proof was answered with: the proof, or none when the font is one it does not cover.</summary>
+/// <summary>What <see cref="SyllableCuts"/> says of a character in one byte: the class of its behaviour before a boundary in the low bits, and the bits below.</summary>
+[<RequireQualifiedAccess>]
+module internal CutColumn =
+    /// <summary>The bits of the class.</summary>
+    [<Literal>]
+    let Classes = 63uy
+
+    /// <summary>The class of the marks and the default ignorables, which no boundary comes before.</summary>
+    [<Literal>]
+    let Attached = 63uy
+
+    /// <summary>The character is a matra that is written before its base, which asks what the syllable before it ends with.</summary>
+    [<Literal>]
+    let PreBase = 64uy
+
+    /// <summary>The character is a letter, a mark or a format character: one after which such a matra takes no initial form.</summary>
+    [<Literal>]
+    let Letter = 128uy
+
+/// <summary>Where a line of a syllabic writing can be cut before any of its glyphs is known: between two characters the shaper never takes into one syllable, does
+/// not join and does not compose. For each served character the classes of the characters no boundary lies between it and, a bit for each.</summary>
+/// <param name="blocks">For each block of characters its number among the served ones, zero for the others.</param>
+/// <param name="served">Whether each character of the served blocks is served.</param>
+/// <param name="columns">The byte of each character, <see cref="CutColumn"/>.</param>
+/// <param name="follows">The classes that can follow each character in its syllable.</param>
+/// <param name="initial">Whether a pre-base matra asks what comes before its syllable.</param>
 [<Sealed>]
-type internal ProofAnswer(proven: UnitProof voption) =
-    /// <summary>The proof.</summary>
-    /// <returns>The proof, or none.</returns>
-    member _.Proven = proven
+type internal SyllableCuts(blocks: byte array, served: bool array, columns: byte array, follows: uint64 array, initial: bool) =
+    /// <summary>The character after the last one a table can serve, that after the second plane.</summary>
+    /// <returns>The character.</returns>
+    static member End = 0x20000u
+
+    /// <summary>The numbers of the blocks.</summary>
+    /// <returns>The numbers.</returns>
+    member _.Blocks = blocks
+
+    /// <summary>Whether each character is served.</summary>
+    /// <returns>The answers.</returns>
+    member _.Served = served
+
+    /// <summary>The bytes of the characters.</summary>
+    /// <returns>The bytes.</returns>
+    member _.Columns = columns
+
+    /// <summary>The classes that can follow each character.</summary>
+    /// <returns>The classes, a bit for each.</returns>
+    member _.Follows = follows
+
+    /// <summary>Whether a pre-base matra asks what comes before its syllable.</summary>
+    /// <returns>True when it does.</returns>
+    member _.Initial = initial
+
+/// <summary>What the rules can see of a stretch of characters from outside it, whatever is around it: the bits of the cuts whose sets before the boundary its last
+/// glyphs can be, and of those whose sets after it its first glyphs can be, in any state the lookups bring it through.</summary>
+[<Sealed>]
+type internal UnitEdges(left: uint64 array, right: uint64 array, passes: bool, syllables: int, broken: bool) =
+    /// <summary>The first word at the left of a boundary.</summary>
+    member val Left0 = left[0]
+
+    /// <summary>The second word at the left.</summary>
+    member val Left1 = left[1]
+
+    /// <summary>The third word at the left.</summary>
+    member val Left2 = left[2]
+
+    /// <summary>The last word at the left.</summary>
+    member val Left3 = left[3]
+
+    /// <summary>The first word at the right of a boundary.</summary>
+    member val Right0 = right[0]
+
+    /// <summary>The second word at the right.</summary>
+    member val Right1 = right[1]
+
+    /// <summary>The third word at the right.</summary>
+    member val Right2 = right[2]
+
+    /// <summary>The last word at the right.</summary>
+    member val Right3 = right[3]
+
+    /// <summary>Whether a lookup that skips bases or ligatures can look over the whole stretch.</summary>
+    /// <returns>True when one can.</returns>
+    member _.Passes = passes
+
+    /// <summary>The syllables of the stretch, zero in a writing whose shaper finds none.</summary>
+    /// <returns>The count.</returns>
+    member _.Syllables = syllables
+
+    /// <summary>Whether the stretch has a broken syllable. Whether a second one of a line gets a dotted circle is told by the numbers of both, which start over
+    /// after fifteen.</summary>
+    /// <returns>True when it has.</returns>
+    member _.Broken = broken
+
+    /// <summary>Whether a rule may reach across the boundary between two stretches.</summary>
+    /// <param name="before">The stretch at the left.</param>
+    /// <param name="after">The stretch at the right.</param>
+    /// <returns>True when one may.</returns>
+    static member Meet (before: UnitEdges, after: UnitEdges) =
+        (before.Left0 &&& after.Right0) ||| (before.Left1 &&& after.Right1) ||| (before.Left2 &&& after.Right2) ||| (before.Left3 &&& after.Right3) <> 0UL
+
+/// <summary>What of a unit reaches the flags of the units after it in one lookup, or is reached by the units before it, through the count of the glyphs alone: a range of
+/// flags starts in the output of the lookup and ends in its input, and is lost when the lookup's rules added more glyphs to the line before it than it has, or took
+/// so many that it comes out as longer than the limit.</summary>
+[<Struct; NoEquality; NoComparison>]
+type internal DriftStep =
+    { Pass: int  // the lookup's number among those of the plan
+      Net: int  // the glyphs its rules added to the unit less those they took
+      Ceiling: int  // the most that may be added to the line before the unit
+      Floor: int }  // the same for what is taken, a negative count
 
 /// <summary>A unit of a line with the glyphs it has in the shaped stretch it lies in, for a table to keep.</summary>
 [<Struct; NoEquality; NoComparison>]
@@ -17826,13 +18713,15 @@ type internal UnitFound =
       ShapedStart: int  // the unit's first glyph
       ShapedCount: int
       ShapedCluster: int  // the cluster of the unit's first character
+      FoundEdges: UnitEdges | null  // what the rules can see of the unit from outside, none for a unit between proved boundaries
+      FoundDrift: DriftStep array
       Refused: bool }  // what the unit becomes may depend on the rest of the line after all
 
 /// <summary>Characters and the glyphs they became: a stretch of a line that was shaped by itself, or a block of a table that holds many units one after the
 /// other. What an entry names in it never changes.</summary>
 /// <param name="text">The characters.</param>
-/// <param name="infos">The glyphs, those of a unit in the order of the line, the last character's first, each with the number of its character in the text for
-/// its cluster.</param>
+/// <param name="infos">The glyphs, those of a unit in the order of the line, the last character's first when it runs right to left, each with the number of
+/// its character in the text for its cluster.</param>
 /// <param name="props">Their properties.</param>
 /// <param name="positions">Their positions.</param>
 [<Sealed>]
@@ -17860,9 +18749,19 @@ type internal UnitBatch(text: uint16 array, infos: ImmutableArray<GlyphInfo>, pr
 /// <param name="length">The count of its characters.</param>
 /// <param name="first">The unit's first glyph there.</param>
 /// <param name="count">The count of its glyphs.</param>
+/// <param name="edges">What the rules can see of the unit from outside, none for a unit between proved boundaries.</param>
+/// <param name="drift">How the unit changes the count of the glyphs and how much of that before it its flags bear, for each lookup in which it does either.</param>
 /// <param name="sensitive">Whether what the unit becomes may depend on the rest of the line after all.</param>
 [<Sealed>]
-type internal UnitEntry(hash: uint64, batch: UnitBatch, start: int, length: int, first: int, count: int, sensitive: bool) =
+type internal UnitEntry(hash: uint64, batch: UnitBatch, start: int, length: int, first: int, count: int, edges: UnitEdges | null, drift: DriftStep array, sensitive: bool) =
+    /// <summary>How the unit changes the count of the glyphs and how much of that before it its flags bear.</summary>
+    /// <returns>One step for each lookup in which it does either.</returns>
+    member _.Drift = drift
+
+    /// <summary>What the rules can see of the unit from outside.</summary>
+    /// <returns>The edges, none for a unit between proved boundaries.</returns>
+    member _.Edges = edges
+
     /// <summary>The hash of the characters.</summary>
     /// <returns>The hash.</returns>
     member _.Hash = hash
@@ -17911,7 +18810,7 @@ type internal UnitEntry(hash: uint64, batch: UnitBatch, start: int, length: int,
             let text = entry.Batch.Text
             let shift = entry.Start - start
             let mutable index = start
-            while index < stop && uint32 text[index + shift] = infos[index].Codepoint do
+            while index < stop && text[index + shift] = uint16 infos[index].Codepoint do
                 index <- index + 1
             index = stop
 
@@ -17961,6 +18860,11 @@ module internal UnitGate =
     /// short text pays for none.</summary>
     [<Literal>]
     let ProofWarmUp = 8192
+
+    /// <summary>The same for a plan of a syllabic writing, whose pieces are learned one by one: what it costs to learn those of a text is won back after five to thirty
+    /// thousand characters.</summary>
+    [<Literal>]
+    let SyllableWarmUp = 16384
 
     /// <summary>The characters shaped the ordinary way for each further size of the font, so that a size met once learns nothing.</summary>
     [<Literal>]
@@ -18041,7 +18945,7 @@ type internal UnitBlock() =
             for index in 0 .. found.ShapedCount - 1 do
                 let info = found.ShapedInfos[found.ShapedStart + index]
                 infos[first + index] <- { info with Cluster = info.Cluster + shift }
-            copy <- UnitEntry(found.LetterHash, batch, start, found.LetterCount, first, found.ShapedCount, found.Refused)
+            copy <- UnitEntry(found.LetterHash, batch, start, found.LetterCount, first, found.ShapedCount, found.FoundEdges, found.FoundDrift, found.Refused)
         copy
 
 /// <summary>The slots of a table. An entry is published once it is whole and never changed.</summary>
@@ -18091,6 +18995,30 @@ type internal UnitLine() =
     let mutable starts: int array = Array.zeroCreate UnitTableSize.FirstLine
     let mutable entries: (UnitEntry | null) array = Array.zeroCreate UnitTableSize.FirstLine
     let mutable units = 0
+    let mutable sums: int array = Array.empty
+
+    /// <summary>The glyphs each lookup added to the line up to a unit, made room for on the way.</summary>
+    /// <param name="pass">The lookup's number.</param>
+    /// <returns>The count.</returns>
+    member _.SumOf (pass: int) =
+        match pass < sums.Length with
+        | true -> sums[pass]
+        | false -> 0
+
+    /// <summary>Adds to the glyphs a lookup added to the line.</summary>
+    /// <param name="pass">The lookup's number.</param>
+    /// <param name="net">The glyphs.</param>
+    member _.AddTo (pass: int, net: int) =
+        match pass < sums.Length with
+        | true -> ()
+        | false ->
+            let larger = Array.zeroCreate (int (BitOperations.RoundUpToPowerOf2(uint32 pass + 1u)))
+            Array.Copy(sums, larger, sums.Length)
+            sums <- larger
+        sums[pass] <- sums[pass] + net
+
+    /// <summary>Forgets what the lookups added.</summary>
+    member _.ClearSums () = Array.Clear sums
 
     /// <summary>The first character of each unit, and the length of the line after the last.</summary>
     /// <returns>The characters' numbers, with room beyond them.</returns>
@@ -18141,6 +19069,11 @@ type internal UnitTable(settings: UnitSettings) =
     let mutable atFirst = true
     let mutable asked = 0
     let mutable missed = 0
+    let mutable swings = false
+
+    /// <summary>Whether a unit learned for the table has rules with a context that change the count of its glyphs.</summary>
+    /// <returns>True when one has.</returns>
+    member _.Swings = System.Threading.Volatile.Read(&swings)
 
     /// <summary>The entries kept.</summary>
     /// <returns>The count.</returns>
@@ -18250,6 +19183,9 @@ type internal UnitTable(settings: UnitSettings) =
     /// <returns>The entry of the unit, or null when no copy was made.</returns>
     member this.Keep (found: UnitFound) =
         let mutable answer: UnitEntry | null = null
+        match Array.exists (fun step -> step.Net <> 0) found.FoundDrift with
+        | false -> ()
+        | true -> System.Threading.Volatile.Write(&swings, true)
         match this.Full || found.LetterCount > UnitTableSize.LongestKey || found.ShapedCount > UnitTableSize.Block with
         | true -> ()
         | false ->
@@ -18294,6 +19230,199 @@ type internal UnitScan =
       mutable Left1: uint64
       mutable Left2: uint64
       mutable Left3: uint64 }
+
+/// <summary>The bounds of a stretch that is one unit.</summary>
+[<RequireQualifiedAccess>]
+module internal StretchBounds =
+    /// <summary>The first character of the unit and the character after any it can have.</summary>
+    let One = [| 0; Int32.MaxValue |]
+
+/// <summary>Gathers, for the units of a stretch of a line that is shaped by itself, how each lookup changes the count of their glyphs and how much of that before them their
+/// flags bear. A lookup goes over the units one after the other, so what it had added when it came to a unit was added by those before it.</summary>
+/// <param name="starts">The first character of each unit of the line, and the length of the line after the last.</param>
+/// <param name="from">The first unit of the stretch, from whose first character on the clusters are counted.</param>
+/// <param name="upto">The unit after its last.</param>
+[<Sealed>]
+type internal DriftNotes(starts: int array, from: int, upto: int) =
+    let mutable steps: struct (int * DriftStep) array = Array.empty
+    let mutable count = 0
+    let mutable settled = 0  // the steps whose lookup is known
+    let mutable first = 0  // the number of the first lookup of the window
+    let mutable next = 0
+    let mutable current = -1  // the unit the lookup is in, negative before its first rule
+    let mutable entered = 0  // what the lookup had added when it came to the unit
+    let mutable last = 0  // what it had added after the last rule
+    let mutable blurred = false
+
+    /// <summary>The unit a cluster of the stretch lies in.</summary>
+    /// <param name="cluster">The cluster.</param>
+    /// <returns>The unit.</returns>
+    let unitOf (cluster: uint32) =
+        let character = starts[from] + int cluster
+        let mutable low = from
+        let mutable high = upto - 1
+        while low < high do
+            let middle = (low + high + 1) / 2
+            match starts[middle] <= character with
+            | true -> low <- middle
+            | false -> high <- middle - 1
+        low
+
+    /// <summary>Goes to the unit of a cluster, and begins its step when the lookup was not in it yet.</summary>
+    /// <param name="cluster">The cluster.</param>
+    let goTo cluster =
+        let unit = unitOf cluster
+        match unit = current with
+        | true -> ()
+        | false ->
+            current <- unit
+            entered <- last
+            match count < steps.Length with
+            | true -> ()
+            | false ->
+                let larger = Array.zeroCreate (max 4 (2 * steps.Length))
+                Array.Copy(steps, larger, count)
+                steps <- larger
+            steps[count] <- struct (unit, { Pass = -1; Net = 0; Ceiling = Int32.MaxValue; Floor = Int32.MinValue })
+            count <- count + 1
+
+    /// <summary>Whether a range of flags was set that a unit would not get by itself, or the other way round.</summary>
+    /// <returns>True when what the units become cannot be told from the stretch.</returns>
+    member _.Blurred = blurred
+
+    /// <summary>Forgets everything, for the next stretch.</summary>
+    member _.Clear () =
+        count <- 0
+        settled <- 0
+        first <- 0
+        next <- 0
+        current <- -1
+        entered <- 0
+        last <- 0
+        blurred <- false
+
+    /// <summary>Starts a window of lookups.</summary>
+    /// <param name="lookups">The count of them.</param>
+    member _.Enter (lookups: int) =
+        first <- next
+        next <- next + lookups
+
+    /// <summary>Notes how much of what is added before it a range of flags bears.</summary>
+    /// <param name="cluster">The cluster of the glyph at the cursor.</param>
+    /// <param name="distance">The end of the range less its start.</param>
+    member _.Reach (cluster: uint32, distance: int) =
+        goTo cluster
+        let own = distance + entered
+        let isSet count = count >= 0 && count <= Sealed.MaxGlyphFlagRange
+        blurred <- blurred || isSet distance <> isSet own
+        let struct (unit, step) = steps[count - 1]
+        steps[count - 1] <- struct (unit, { step with Ceiling = min step.Ceiling own; Floor = max step.Floor (own - Sealed.MaxGlyphFlagRange) })
+
+    /// <summary>Notes what a lookup has added after a rule.</summary>
+    /// <param name="cluster">The cluster of the glyph at the cursor before the rule was applied.</param>
+    /// <param name="grown">The glyphs.</param>
+    member _.Apply (cluster: uint32, grown: int) =
+        match grown = last with
+        | true -> ()
+        | false ->
+            goTo cluster
+            last <- grown
+            let struct (unit, step) = steps[count - 1]
+            steps[count - 1] <- struct (unit, { step with Net = grown - entered })
+
+    /// <summary>Ends a lookup, whose number is only told once it is done.</summary>
+    /// <param name="index">The lookup's position in the window.</param>
+    member _.End (index: int) =
+        while settled < count do
+            let struct (unit, step) = steps[settled]
+            steps[settled] <- struct (unit, { step with Pass = first + index })
+            settled <- settled + 1
+        current <- -1
+        entered <- 0
+        last <- 0
+
+    /// <summary>The steps of a unit.</summary>
+    /// <param name="unit">The unit.</param>
+    /// <returns>One for each lookup that changes the count of its glyphs or sets flags in it that others can move.</returns>
+    member _.Of (unit: int) =
+        let mutable own = 0
+        for index in 0 .. count - 1 do
+            let struct (owner, _) = steps[index]
+            own <- own + (match owner = unit with | true -> 1 | false -> 0)
+        match own with
+        | 0 -> Array.empty
+        | _ ->
+            let drift: DriftStep array = Array.zeroCreate own
+            own <- 0
+            for index in 0 .. count - 1 do
+                let struct (owner, step) = steps[index]
+                match owner = unit with
+                | true ->
+                    drift[own] <- step
+                    own <- own + 1
+                | false -> ()
+            drift
+
+/// <summary>Watches a stretch of a line between proved boundaries being shaped by itself and notes how its units change the count of the glyphs, and how much of that their flags
+/// bear.</summary>
+/// <param name="starts">The first character of each unit of the line, and the length of the line after the last.</param>
+/// <param name="from">The first unit of the stretch, from whose first character on the clusters are counted.</param>
+/// <param name="upto">The unit after its last.</param>
+[<Sealed>]
+type internal StretchWatch(starts: int array, from: int, upto: int) =
+    let notes = DriftNotes(starts, from, upto)
+    let mutable dropped = false
+    let mutable headless = false
+
+    /// <summary>Whether what the units of the stretch become cannot be told from it: when a unit would get other flags by itself, or a glyph was deleted that may have been the
+    /// first of its unit, as it was for sure when nothing was before it.</summary>
+    /// <returns>True when it cannot.</returns>
+    member _.Hides = headless || notes.Blurred || (dropped && upto - from > 1)
+
+    /// <summary>What of a unit reaches others through the count of the glyphs.</summary>
+    /// <param name="unit">The unit.</param>
+    /// <returns>The steps.</returns>
+    member _.DriftOf (unit: int) = notes.Of unit
+
+    interface IWindowWatch with
+        /// <summary>Starts a window of lookups.</summary>
+        /// <param name="lookups">The count of them.</param>
+        /// <param name="_crossing">Whether one of them can reach across a boundary, which the watch has no use for.</param>
+        /// <param name="_glyphs">The glyphs before the window, which it has no use for.</param>
+        /// <param name="_classes">Their properties, which it has no use for.</param>
+        member _.Enter(lookups, _crossing, _glyphs, _classes) = notes.Enter lookups
+
+        /// <summary>Ends a window of lookups, which the watch has no use for.</summary>
+        member _.Leave() = ()
+
+        /// <summary>Ends a lookup.</summary>
+        /// <param name="index">The lookup's position in the window.</param>
+        /// <param name="_serial">The serial after the lookup, which the watch has no use for.</param>
+        /// <param name="_glyphs">The glyphs, which it has no use for.</param>
+        /// <param name="_classes">Their properties, which it has no use for.</param>
+        member _.After(index, _serial, _glyphs, _classes) = notes.End index
+
+        /// <summary>Sees a ligature id taken, which the watch has no use for.</summary>
+        /// <param name="_cluster">The cluster of the ligature glyph.</param>
+        member _.Allocated(_cluster) = ()
+
+        /// <summary>Notes how much of what is added before it a range of flags bears.</summary>
+        /// <param name="cluster">The cluster of the glyph at the cursor.</param>
+        /// <param name="distance">The end of the range less its start.</param>
+        /// <param name="_grown">The glyphs the lookup had added to the stretch before the range, which the notes know.</param>
+        member _.Reached(cluster, distance, _grown) = notes.Reach(cluster, distance)
+
+        /// <summary>Notes what a rule left of the count of the glyphs.</summary>
+        /// <param name="cluster">The cluster of the glyph at the cursor before the rule was applied.</param>
+        /// <param name="_change">The glyphs the rule added, which the notes know.</param>
+        /// <param name="grown">The glyphs the lookup has added so far.</param>
+        member _.Applied(cluster, _change, grown) = notes.Apply(cluster, grown)
+
+        /// <summary>Notes that a glyph was deleted with whose cluster none is left.</summary>
+        /// <param name="first">Whether nothing was before the glyph.</param>
+        member _.Dropped(first) =
+            dropped <- true
+            headless <- headless || first
 
 /// <summary>The proofs of the letters, the cutting of a line, and the learning and joining of units, written over arrays.</summary>
 [<RequireQualifiedAccess>]
@@ -18594,6 +19723,8 @@ module internal UnitKernel =
           ShapedStart = 0
           ShapedCount = 0
           ShapedCluster = 0
+          FoundEdges = null
+          FoundDrift = Array.empty
           Refused = true }
         |> table.Keep
         |> ignore
@@ -18611,14 +19742,26 @@ module internal UnitKernel =
             index <- index + 1
         ids &&& ~~~1u
 
-    /// <summary>The glyph after the last of a unit in a shaped stretch, whose glyphs come in the reverse order of the characters.</summary>
+    /// <summary>The unit whose glyphs come at a place among those of the units of a stretch.</summary>
+    /// <param name="forward">Whether the glyphs come in the order of the characters, and not in the reverse one.</param>
+    /// <param name="from">The first unit of the stretch.</param>
+    /// <param name="upto">The unit after its last.</param>
+    /// <param name="place">The place.</param>
+    /// <returns>The unit.</returns>
+    let private unitAt forward from upto place =
+        match forward with
+        | true -> from + place
+        | false -> upto - 1 - place
+
+    /// <summary>The glyph after the last of a unit in a shaped stretch.</summary>
     /// <param name="shaped">The glyphs of the stretch.</param>
     /// <param name="first">The unit's first glyph.</param>
-    /// <param name="cluster">The cluster of the unit's first character.</param>
+    /// <param name="low">The cluster of the unit's first character.</param>
+    /// <param name="high">The cluster after that of its last.</param>
     /// <returns>The glyph after the last.</returns>
-    let private glyphsEnd (shaped: ImmutableArray<GlyphInfo>) first (cluster: int) =
+    let private glyphsEnd (shaped: ImmutableArray<GlyphInfo>) first (low: int) (high: int) =
         let mutable last = first
-        while last < shaped.Length && shaped[last].Cluster >= uint32 cluster do
+        while last < shaped.Length && shaped[last].Cluster >= uint32 low && shaped[last].Cluster < uint32 high do
             last <- last + 1
         last
 
@@ -18626,48 +19769,53 @@ module internal UnitKernel =
     /// learned: in a longer line the two could be told apart or not by how many the rest of the line took before them. In a stretch of several units that
     /// took no more than seven ids, all different, each id still held by a glyph of one unit was taken there.</summary>
     /// <param name="line">The line's units.</param>
+    /// <param name="forward">Whether the glyphs come in the order of the characters.</param>
     /// <param name="from">The first unit of the stretch.</param>
     /// <param name="upto">The unit after its last.</param>
     /// <param name="shaped">The glyphs of the stretch.</param>
     /// <param name="props">Their properties.</param>
     /// <param name="taken">The ligature ids the lookups took.</param>
     /// <returns>True when every unit may be learned.</returns>
-    let private idsApart (line: UnitLine) from upto (shaped: ImmutableArray<GlyphInfo>) (props: ImmutableArray<GlyphProps>) taken =
-        let mutable unit = upto - 1
+    let private idsApart (line: UnitLine) forward from upto (shaped: ImmutableArray<GlyphInfo>) (props: ImmutableArray<GlyphProps>) taken =
+        let mutable place = 0
         let mutable first = 0
         let mutable held = 0u
         let mutable apart = taken < 2 || (taken < 8 && upto - from > 1)
-        while taken > 1 && apart && unit >= from do
-            let last = glyphsEnd shaped first (line.Starts[unit] - line.Starts[from])
+        while taken > 1 && apart && place < upto - from do
+            let unit = unitAt forward from upto place
+            let last = glyphsEnd shaped first (line.Starts[unit] - line.Starts[from]) (line.Starts[unit + 1] - line.Starts[from])
             let ids = ligatureIds (props.AsSpan()) first last
             apart <- ids &&& (ids - 1u) = 0u && held &&& ids = 0u
             held <- held ||| ids
             first <- last
-            unit <- unit - 1
+            place <- place + 1
         apart && (taken < 2 || BitOperations.PopCount held = taken)
 
     /// <summary>Learns the units of a stretch of a line from its shaped glyphs and keeps those the table has room for.</summary>
     /// <param name="table">The table.</param>
     /// <param name="infos">The line's characters.</param>
     /// <param name="line">The line's units, whose entries are written.</param>
+    /// <param name="forward">Whether the glyphs come in the order of the characters, and not in the reverse one.</param>
     /// <param name="from">The first unit of the stretch.</param>
     /// <param name="upto">The unit after its last.</param>
     /// <param name="shaped">The shaped glyphs of the stretch, the characters numbered from its first.</param>
     /// <param name="props">Their properties.</param>
     /// <param name="positions">Their positions.</param>
     /// <param name="taken">The ligature ids the lookups took.</param>
+    /// <param name="watch">What was seen of the stretch while it was shaped.</param>
     /// <returns>True when every unit of the stretch has its entry, false when the units must be shaped one by one.</returns>
-    let learn (table: UnitTable) (infos: ImmutableArray<GlyphInfo>) (line: UnitLine) (from: int) (upto: int) (shaped: ImmutableArray<GlyphInfo>) (props: ImmutableArray<GlyphProps>) (positions: ImmutableArray<GlyphPosition>) (taken: int) =
-        match idsApart line from upto shaped props taken with
+    let learn (table: UnitTable) (infos: ImmutableArray<GlyphInfo>) (line: UnitLine) (forward: bool) (from: int) (upto: int) (shaped: ImmutableArray<GlyphInfo>) (props: ImmutableArray<GlyphProps>) (positions: ImmutableArray<GlyphPosition>) (taken: int) (watch: StretchWatch) =
+        match idsApart line forward from upto shaped props taken && not watch.Hides with
         | false -> false
         | true ->
             let origin = line.Starts[from]
-            let mutable unit = upto - 1
+            let mutable place = 0
             let mutable first = 0
-            while unit >= from do
+            while place < upto - from do
+                let unit = unitAt forward from upto place
                 let start = line.Starts[unit]
                 let stop = line.Starts[unit + 1]
-                let last = glyphsEnd shaped first (start - origin)
+                let last = glyphsEnd shaped first (start - origin) (stop - origin)
                 match line.Entries[unit] with
                 | null ->
                     let found =
@@ -18681,14 +19829,16 @@ module internal UnitKernel =
                           ShapedStart = first
                           ShapedCount = last - first
                           ShapedCluster = start - origin
+                          FoundEdges = null
+                          FoundDrift = watch.DriftOf unit
                           Refused = false }
                     let kept = table.Keep found
                     match isNull kept || (nonNull kept).Sensitive with
                     | false -> line.Entries[unit] <- kept
-                    | true -> line.Entries[unit] <- UnitEntry(found.LetterHash, UnitBatch(Array.empty, shaped, props, positions), start - origin, stop - start, first, last - first, false)
+                    | true -> line.Entries[unit] <- UnitEntry(found.LetterHash, UnitBatch(Array.empty, shaped, props, positions), start - origin, stop - start, first, last - first, null, found.FoundDrift, false)
                 | _ -> ()
                 first <- last
-                unit <- unit - 1
+                place <- place + 1
             true
 
     /// <summary>The characters of units the table holds that a stretch takes in to reach the next one it does not, since a stretch of its own costs as much as
@@ -18735,11 +19885,37 @@ module internal UnitKernel =
                 glyphs[index] <- { glyphs[index] with Cluster = infos[int glyphs[index].Cluster].Cluster }
             ImmutableCollectionsMarshal.AsImmutableArray glyphs
 
-    /// <summary>Joins the glyphs of a line's units, the last unit first, each glyph with the cluster of its character in the line.</summary>
+    /// <summary>Whether a lookup loses a range of flags of a unit of a line, for the glyphs its rules added to the units before it or took from them.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="line">The line's units, all with an entry.</param>
+    /// <returns>True when one does.</returns>
+    let drifts (table: UnitTable) (line: UnitLine) =
+        let mutable lost = false
+        match table.Swings with
+        | false -> ()
+        | true ->
+            let mutable unit = 0
+            while not lost && unit < line.Units do
+                let drift = (nonNull line.Entries[unit]).Drift
+                let mutable index = 0
+                while index < drift.Length do
+                    let step = drift[index]
+                    let before = line.SumOf step.Pass
+                    lost <- lost || before > step.Ceiling || before < step.Floor
+                    match step.Net with
+                    | 0 -> ()
+                    | net -> line.AddTo(step.Pass, net)
+                    index <- index + 1
+                unit <- unit + 1
+            line.ClearSums ()
+        lost
+
+    /// <summary>Joins the glyphs of a line's units, each glyph with the cluster of its character in the line.</summary>
     /// <param name="infos">The line's characters.</param>
     /// <param name="line">The line's units, all with an entry.</param>
+    /// <param name="forward">Whether the glyphs come in the order of the characters, the first unit first, and not in the reverse one.</param>
     /// <returns>The glyphs, their properties and their positions.</returns>
-    let join (infos: ReadOnlySpan<GlyphInfo>) (line: UnitLine) =
+    let join (infos: ReadOnlySpan<GlyphInfo>) (line: UnitLine) (forward: bool) =
         let mutable total = 0
         for unit in 0 .. line.Units - 1 do
             total <- total + (nonNull line.Entries[unit]).Count
@@ -18747,8 +19923,9 @@ module internal UnitKernel =
         let outProps: GlyphProps array = Array.zeroCreate total
         let outPositions: GlyphPosition array = Array.zeroCreate total
         let mutable at = 0
-        let mutable unit = line.Units - 1
-        while unit >= 0 do
+        let mutable place = 0
+        while place < line.Units do
+            let unit = unitAt forward 0 line.Units place
             let entry = nonNull line.Entries[unit]
             let batch = entry.Batch
             let shift = line.Starts[unit] - entry.Start
@@ -18761,5 +19938,709 @@ module internal UnitKernel =
                 outPositions[at] <- batch.Positions[index]
                 at <- at + 1
                 index <- index + 1
-            unit <- unit - 1
+            place <- place + 1
         struct (ImmutableCollectionsMarshal.AsImmutableArray outInfos, ImmutableCollectionsMarshal.AsImmutableArray outProps, ImmutableCollectionsMarshal.AsImmutableArray outPositions)
+
+/// <summary>What a lookup's flags skip, as the watch of a stretch reads them.</summary>
+[<RequireQualifiedAccess>]
+module internal EdgeFlags =
+    /// <summary>The flags that skip whole classes of glyphs, <c>LookupFlag::IgnoreFlags</c>, whose bits are those of the classes.</summary>
+    [<Literal>]
+    let Classes = 0x000Eu
+
+    /// <summary>The flags that skip some of the marks, <c>LookupFlag::UseMarkFilteringSet</c> and <c>LookupFlag::MarkAttachmentType</c>.</summary>
+    [<Literal>]
+    let MarkFilters = 0xFF10u
+
+    /// <summary>The ids of the ligatures before they start over, those of three bits but zero.</summary>
+    [<Literal>]
+    let Ids = 7
+
+    /// <summary>The numbers of the syllables before they start over, those of four bits but zero.</summary>
+    [<Literal>]
+    let Syllables = 15
+
+    /// <summary>The Unicode property of a default ignorable, <c>UPROPS_MASK_IGNORABLE</c>.</summary>
+    [<Literal>]
+    let private IgnorableBit = 0x0020us
+
+    /// <summary>The bits of a character's properties that hold its general category, <c>UPROPS_MASK_GEN_CAT</c>.</summary>
+    [<Literal>]
+    let private Category = 0x001Fus
+
+    /// <summary>The general categories of the marks, spacing, enclosing and non-spacing, a bit for each.</summary>
+    [<Literal>]
+    let private Marks = 0x1C00
+
+    /// <summary>Whether a character is a mark.</summary>
+    /// <param name="glyph">The properties of the character.</param>
+    /// <returns>True for a spacing, an enclosing and a non-spacing mark.</returns>
+    let isMark (glyph: GlyphProps) =
+        (1 <<< int (glyph.UnicodeProps &&& Category)) &&& Marks <> 0
+
+    /// <summary>Whether a glyph is a default ignorable no lookup has replaced.</summary>
+    /// <param name="glyph">The properties of the glyph.</param>
+    /// <returns>True for one an iterator may look through.</returns>
+    let isIgnorable (glyph: GlyphProps) =
+        glyph.UnicodeProps &&& IgnorableBit <> 0us && glyph.GlyphClass &&& GlyphPropsBits.Substituted = 0us
+
+    /// <summary>Whether a glyph is a mark or a default ignorable, which leaves it to what is before it.</summary>
+    /// <param name="glyph">The properties of the glyph.</param>
+    /// <returns>True for such a glyph.</returns>
+    let leans (glyph: GlyphProps) =
+        glyph.GlyphClass &&& GlyphPropsBits.Mark <> 0us || isIgnorable glyph
+
+    /// <summary>Whether a lookup never matches a glyph for its class.</summary>
+    /// <param name="flags">The flags of the lookup.</param>
+    /// <param name="glyph">The properties of the glyph.</param>
+    /// <returns>True when it always skips it.</returns>
+    let skips (flags: uint32) (glyph: GlyphProps) =
+        flags &&& CrossingLimits.Nested = 0u && uint32 glyph.GlyphClass &&& flags &&& Classes <> 0u
+
+    /// <summary>Whether a lookup may skip a glyph, a mark filter counting as skipping any mark.</summary>
+    /// <param name="flags">The flags of the lookup.</param>
+    /// <param name="glyph">The properties of the glyph.</param>
+    /// <returns>True when it may.</returns>
+    let maySkip (flags: uint32) (glyph: GlyphProps) =
+        uint32 glyph.GlyphClass &&& flags &&& Classes <> 0u || isIgnorable glyph || (glyph.GlyphClass &&& GlyphPropsBits.Mark <> 0us && flags &&& MarkFilters <> 0u)
+
+/// <summary>Watches a stretch of characters being shaped by itself and notes what the rules that can reach across a boundary see of it from outside: of the glyphs
+/// it has when the first lookup that can reach across is applied, of those after each lookup of that window which changed them, and of those the
+/// positions are looked up for.</summary>
+/// <param name="rules">The rules.</param>
+[<Sealed>]
+type internal EdgeWatch(rules: CrossingRules) =
+    let left: uint64 array = Array.zeroCreate NeighbourRules.Words
+    let right: uint64 array = Array.zeroCreate NeighbourRules.Words
+    let mutable infos: GlyphInfo array = Array.empty  // the glyphs at the start of the window, with room beyond them
+    let mutable props: GlyphProps array = Array.empty
+    let mutable held = 0  // the count of them
+    let mutable waiting = false  // they are still to be looked at
+    let mutable looking = false
+    let mutable apart = false
+    let mutable passes = false
+    let mutable loose = false
+    let mutable ids = 0
+    let mutable seen = 0  // of the ids taken, those taken when the glyphs were last looked at
+    let mutable mixed = false
+    let mutable letters = 0
+    let mutable marked = false
+    let mutable parted = false  // a letter was taken apart in a stretch without a mark
+    let mutable syllables = 0
+    let mutable broken = false
+    let mutable headless = false  // the first glyph was deleted
+    let notes = DriftNotes(StretchBounds.One, 0, 1)
+
+    /// <summary>How far glyphs carry the sets of a rule, going from one glyph and one set on in one direction: the sets are followed all at once, a bit for each one
+    /// waited for, since a glyph that may be skipped can also be matched.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="classes">Their properties.</param>
+    /// <param name="flags">The flags of the rule's lookup.</param>
+    /// <param name="at">The glyph that matches the first set.</param>
+    /// <param name="near">The place of the first set.</param>
+    /// <param name="step">One to go to the right, minus one to go to the left.</param>
+    /// <param name="reads">The count of sets.</param>
+    /// <returns>One when the glyphs carry them all, zero when they come to an end before, and minus one when they do not match.</returns>
+    member private _.Carry (glyphs: ReadOnlySpan<GlyphInfo>, classes: ReadOnlySpan<GlyphProps>, flags: uint32, at: int, near: int, step: int, reads: int) =
+        let sequences = rules.Sequences
+        let mutable awaited = 2UL
+        let mutable carried = reads = 1
+        let mutable index = at + step
+        while not carried && awaited <> 0UL && index >= 0 && index < glyphs.Length do
+            let glyph = int glyphs[index].Codepoint
+            let mutable next = match EdgeFlags.maySkip flags classes[index] with | true -> awaited | false -> 0UL
+            let mutable left' = match EdgeFlags.skips flags classes[index] with | true -> 0UL | false -> awaited
+            while left' <> 0UL do
+                let place = BitOperations.TrailingZeroCount left'
+                left' <- left' &&& (left' - 1UL)
+                match rules.Has(sequences[near + step * place], glyph) with
+                | false -> ()
+                | true when place + 1 = reads -> carried <- true
+                | true -> next <- next ||| (2UL <<< place)
+            awaited <- next
+            index <- index + step
+        match carried with
+        | true -> 1
+        | false ->
+            match awaited with
+            | 0UL -> -1
+            | _ -> 0
+
+    /// <summary>Notes what the rules see of the glyphs from one end.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="classes">Their properties.</param>
+    /// <param name="placing">Whether the rules are those of GPOS.</param>
+    /// <param name="changing">Whether a lookup turned these glyphs into others or others into these.</param>
+    /// <param name="step">One to go from the first glyph to the right, minus one to go from the last to the left.</param>
+    /// <returns>True when every glyph may be skipped by some lookup.</returns>
+    member private this.Side (glyphs: ReadOnlySpan<GlyphInfo>, classes: ReadOnlySpan<GlyphProps>, placing: bool, changing: bool, step: int) =
+        let bits, items = match step < 0 with | true -> left, rules.LeftItems | false -> right, rules.RightItems
+        let start = match step < 0 with | true -> glyphs.Length - 1 | false -> 0
+        let mutable index = start
+        let mutable passing = true
+        while passing && index >= 0 && index < glyphs.Length do
+            let glyph = glyphs[index].Codepoint
+            for number in (match step < 0 with | true -> rules.LeftOf glyph | false -> rules.RightOf glyph) do
+                let item = items[number]
+                let bit = 1UL <<< (item.Bit &&& 63)
+                let side = rules.Sides[item.Side]
+                match bits[item.Bit >>> 6] &&& bit = 0UL && side.SidePlacing = placing && not (EdgeFlags.skips side.SideFlags classes[index]) with
+                | false -> ()
+                | true ->
+                    let mutable between = start
+                    while between <> index && EdgeFlags.maySkip side.SideFlags classes[between] do
+                        between <- between + step
+                    let reads = match changing && side.ReadsChanged > 0 with | true -> side.ReadsChanged | false -> side.Reads
+                    match between = index && this.Carry(glyphs, classes, side.SideFlags, index, side.Near, step, reads) >= 0 with
+                    | true -> bits[item.Bit >>> 6] <- bits[item.Bit >>> 6] ||| bit
+                    | false -> ()
+            passing <- classes[index].GlyphClass &&& rules.Passable <> 0us || EdgeFlags.isIgnorable classes[index]
+            index <- index + step
+        passing
+
+    /// <summary>Whether glyphs carry a loose rule from its first set to its last, with a lookup of the stretch changing them.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="classes">Their properties.</param>
+    /// <returns>True when they may.</returns>
+    member private this.HoldsLoose (glyphs: ReadOnlySpan<GlyphInfo>, classes: ReadOnlySpan<GlyphProps>) =
+        let mutable holds = false
+        for rule in rules.Loose do
+            let mutable index = 0
+            while not holds && index < glyphs.Length do
+                holds <-
+                    not (EdgeFlags.skips rule.RuleFlags classes[index])
+                    && rules.Has(rules.Sequences[rule.First], int glyphs[index].Codepoint)
+                    && this.Carry(glyphs, classes, rule.RuleFlags, index, rule.First, 1, rule.Count) = 1
+                index <- index + 1
+        holds
+
+    /// <summary>Looks at the glyphs the stretch has.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="classes">Their properties.</param>
+    /// <param name="placing">Whether the rules are those of GPOS.</param>
+    /// <param name="changing">Whether a lookup turned these glyphs into others or others into these.</param>
+    member private this.Look (glyphs: ReadOnlySpan<GlyphInfo>, classes: ReadOnlySpan<GlyphProps>, placing: bool, changing: bool) =
+        let mutable known = glyphs.Length > 0
+        let mutable marks = true
+        for index in 0 .. glyphs.Length - 1 do
+            known <- known && glyphs[index].Codepoint < uint32 rules.Attaching.Length
+            marks <- marks && EdgeFlags.leans classes[index]
+        match known && not marks with
+        | false -> apart <- true
+        | true ->
+            let passing = this.Side(glyphs, classes, placing, changing, -1)
+            passes <- this.Side(glyphs, classes, placing, changing, 1) || passing || passes
+            loose <- loose || (changing && this.HoldsLoose(glyphs, classes))
+
+    /// <summary>Notes whether a glyph of the stretch belongs to a component of a ligature, which is all an id is ever compared for, while glyphs of another ligature are
+    /// there, or were before the same lookup took a further id: only then can two ids that are apart in the stretch and the same in a longer line change
+    /// anything.</summary>
+    /// <param name="classes">The properties of the glyphs.</param>
+    member private _.SeeIds (classes: ReadOnlySpan<GlyphProps>) =
+        let mutable several = ids - seen > 1 || ids > EdgeFlags.Ids
+        let mutable held = false
+        let mutable first = 0uy
+        for index in 0 .. classes.Length - 1 do
+            match GlyphPropsBits.ligId classes[index] with
+            | 0uy -> ()
+            | id ->
+                held <- held || GlyphPropsBits.ligComp classes[index] > 0uy
+                several <- several || (first <> 0uy && id <> first)
+                first <- id
+        mixed <- mixed || (several && held)
+        seen <- ids
+
+    /// <summary>Counts the syllables of the stretch, whose numbers are gone once the shaper is done with them.</summary>
+    /// <param name="classes">The properties of the glyphs.</param>
+    member private _.SeeSyllables (classes: ReadOnlySpan<GlyphProps>) =
+        let mutable count = 0
+        let mutable last = 0uy
+        for index in 0 .. classes.Length - 1 do
+            match classes[index].Syllable = last with
+            | true -> ()
+            | false ->
+                last <- classes[index].Syllable
+                count <- count + 1
+        syllables <- max syllables count
+
+    /// <summary>Looks at the glyphs the positions are looked up for: a glyph that is attached to one before it must find in the stretch what it is attached to, and
+    /// the first may not be a later part of a glyph that was replaced by several.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="classes">Their properties.</param>
+    /// <param name="scratch">The flags the shaper left, one of which tells of a broken syllable.</param>
+    member this.Place (glyphs: ReadOnlySpan<GlyphInfo>, classes: ReadOnlySpan<GlyphProps>, scratch: ScratchFlags) =
+        broken <- scratch &&& ScratchFlags.HasBrokenSyllable <> ScratchFlags.Default
+        this.SeeSyllables classes
+        this.Look(glyphs, classes, true, false)
+        this.SeeIds classes
+        let mutable held = false
+        for index in 0 .. glyphs.Length - 1 do
+            let attached = glyphs[index].Codepoint < uint32 rules.Attaching.Length && rules.Attaching[int glyphs[index].Codepoint]
+            match attached && not held with
+            | true -> right[3] <- right[3] ||| LetterProof.NeverBefore
+            | false -> ()
+            held <- held || not (EdgeFlags.leans classes[index])
+        match glyphs.Length > 0 && classes[0].GlyphClass &&& GlyphPropsBits.Multiplied <> 0us && GlyphPropsBits.ligComp classes[0] > 0uy with
+        | true -> right[3] <- right[3] ||| LetterProof.NeverBefore
+        | false -> ()
+
+    /// <summary>The glyphs the watch has room to keep.</summary>
+    /// <returns>The count.</returns>
+    member _.Room = infos.Length
+
+    /// <summary>Forgets everything but the rules and the room, for the next stretch.</summary>
+    member _.Clear () =
+        Array.Clear left
+        Array.Clear right
+        held <- 0
+        waiting <- false
+        looking <- false
+        apart <- false
+        passes <- false
+        loose <- false
+        ids <- 0
+        seen <- 0
+        mixed <- false
+        letters <- 0
+        marked <- false
+        parted <- false
+        syllables <- 0
+        broken <- false
+        headless <- false
+        notes.Clear ()
+
+    /// <summary>Keeps the glyphs a window starts with, which its lookups write over.</summary>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="classes">Their properties.</param>
+    member private _.Hold (glyphs: ReadOnlySpan<GlyphInfo>, classes: ReadOnlySpan<GlyphProps>) =
+        held <- glyphs.Length
+        match held <= infos.Length with
+        | true -> ()
+        | false ->
+            let room = int (BitOperations.RoundUpToPowerOf2(uint32 held))
+            infos <- Array.zeroCreate room
+            props <- Array.zeroCreate room
+        glyphs.CopyTo(infos.AsSpan())
+        classes.CopyTo(props.AsSpan())
+        waiting <- true
+
+    /// <summary>Notes the letters of the stretch before they are normalized.</summary>
+    /// <param name="classes">Their properties.</param>
+    member _.Prepare (classes: ReadOnlySpan<GlyphProps>) =
+        letters <- classes.Length
+        for index in 1 .. classes.Length - 1 do
+            marked <- marked || EdgeFlags.isMark classes[index]
+
+    /// <summary>Whether a letter was taken apart in a stretch without a mark after its first letter, which leaves it so; a line that has a mark somewhere puts together
+    /// again what composes.</summary>
+    /// <param name="count">The count of the letters after they were normalized.</param>
+    /// <returns>True when one was.</returns>
+    member _.TakenApart (count: int) =
+        count > letters && not marked
+
+    /// <summary>Notes that a letter was left taken apart that a line with a mark somewhere puts together again.</summary>
+    member _.Part () =
+        parted <- true
+
+    /// <summary>Whether what the stretch becomes may depend on the line it is in: for the ligature ids its lookups took, of which a longer line can give two the same
+    /// number, for a rule that changes glyphs between two readings, for a letter left taken apart, or for the cluster of its first glyph, which goes to the next only at the
+    /// start of a line once the glyph is deleted.</summary>
+    /// <returns>True when it may.</returns>
+    member _.Sensitive = loose || mixed || parted || headless
+
+    /// <summary>What of the stretch reaches others through the count of the glyphs.</summary>
+    /// <returns>The steps.</returns>
+    member _.Drift = notes.Of 0
+
+    /// <summary>What was seen of the stretch. Beside one that had only marks at some point, or no glyph, no boundary is safe.</summary>
+    /// <returns>The edges.</returns>
+    member _.Edges =
+        match apart with
+        | true -> UnitEdges([| 0UL; 0UL; 0UL; UInt64.MaxValue |], [| 0UL; 0UL; 0UL; UInt64.MaxValue |], true, syllables, broken)
+        | false ->
+            left[3] <- left[3] ||| LetterProof.NeverBefore
+            right[3] <- right[3] ||| LetterProof.NeverAfter
+            UnitEdges(left, right, passes, syllables, broken)
+
+    interface IWindowWatch with
+        /// <summary>Starts a window of lookups.</summary>
+        /// <param name="lookups">The count of them.</param>
+        /// <param name="crossing">Whether one of them can reach across a boundary.</param>
+        /// <param name="glyphs">The glyphs before the window.</param>
+        /// <param name="classes">Their properties.</param>
+        member this.Enter (lookups: int, crossing: bool, glyphs: ReadOnlySpan<GlyphInfo>, classes: ReadOnlySpan<GlyphProps>) =
+            notes.Enter lookups
+            this.SeeSyllables classes
+            match crossing with
+            | false -> waiting <- false
+            | true -> this.Hold(glyphs, classes)
+            looking <- crossing
+
+        /// <summary>Ends a window of lookups.</summary>
+        member this.Leave () =
+            match waiting with
+            | true -> this.Look(ReadOnlySpan<GlyphInfo>(infos, 0, held), ReadOnlySpan<GlyphProps>(props, 0, held), false, false)
+            | false -> ()
+            waiting <- false
+            looking <- false
+
+        /// <summary>Looks at the glyphs after a lookup that changed them.</summary>
+        /// <param name="index">The lookup's position in the window.</param>
+        /// <param name="_serial">The serial after the lookup, which it has no use for.</param>
+        /// <param name="glyphs">The glyphs.</param>
+        /// <param name="classes">Their properties.</param>
+        member this.After(index, _serial, glyphs, classes) =
+            notes.End index
+            this.SeeIds classes
+            match looking, waiting with
+            | false, _ -> ()
+            | true, first ->
+                match first with
+                | true -> this.Look(ReadOnlySpan<GlyphInfo>(infos, 0, held), ReadOnlySpan<GlyphProps>(props, 0, held), false, true)
+                | false -> ()
+                waiting <- false
+                this.Look(glyphs, classes, false, true)
+
+        /// <summary>Counts a ligature id taken.</summary>
+        /// <param name="_cluster">The cluster of the ligature glyph, which the watch has no use for.</param>
+        member _.Allocated(_cluster) = ids <- ids + 1
+
+        /// <summary>Notes how much of what is added before the stretch a range of flags bears.</summary>
+        /// <param name="cluster">The cluster of the glyph at the cursor.</param>
+        /// <param name="distance">The end of the range less its start.</param>
+        /// <param name="_grown">The glyphs the lookup had added to the stretch before the range, which the notes know.</param>
+        member _.Reached(cluster, distance, _grown) = notes.Reach(cluster, distance)
+
+        /// <summary>Notes what a rule left of the count of the glyphs.</summary>
+        /// <param name="cluster">The cluster of the glyph at the cursor before the rule was applied.</param>
+        /// <param name="_change">The glyphs the rule added, which the notes know.</param>
+        /// <param name="grown">The glyphs the lookup has added so far.</param>
+        member _.Applied(cluster, _change, grown) = notes.Apply(cluster, grown)
+
+        /// <summary>Notes that a glyph was deleted with whose cluster none is left.</summary>
+        /// <param name="first">Whether nothing was before the glyph.</param>
+        member _.Dropped(first) = headless <- headless || first
+
+/// <summary>What a plan of a syllabic writing is reused by: where its lines can be cut before any glyph is known, and the rules that can still reach across such
+/// a boundary.</summary>
+[<Sealed>]
+type internal CrossingProof(cuts: SyllableCuts, rules: CrossingRules) =
+    let mutable spare: EdgeWatch | null = null
+
+    /// <summary>Where the lines can be cut.</summary>
+    /// <returns>The cuts.</returns>
+    member _.Cuts = cuts
+
+    /// <summary>The rules that can reach across.</summary>
+    /// <returns>The rules.</returns>
+    member _.Rules = rules
+
+    /// <summary>Lends a watch over a stretch to a caller, who gives it back with <see cref="Return"/>; a caller that finds it lent gets a new one.</summary>
+    /// <returns>The watch, which has seen nothing.</returns>
+    member _.Lend () =
+        let held = System.Threading.Interlocked.Exchange(&spare, null)
+        match held with
+        | null -> EdgeWatch rules
+        | watch -> watch
+
+    /// <summary>Takes back a watch, unless it has the room of a stretch longer than most.</summary>
+    /// <param name="watch">The watch.</param>
+    member _.Return (watch: EdgeWatch) =
+        watch.Clear ()
+        match watch.Room > UnitTableSize.LongestLine with
+        | true -> ()
+        | false -> System.Threading.Volatile.Write(&spare, watch)
+
+/// <summary>What the question for a plan's proof was answered with: the proof of its letters, that of its syllables, or none when the font is one neither
+/// covers.</summary>
+[<Sealed>]
+type internal ProofAnswer(proven: UnitProof voption, crossing: CrossingProof voption) =
+    /// <summary>The proof of the letters of an Arabic or a Thai plan.</summary>
+    /// <returns>The proof, or none.</returns>
+    member _.Proven = proven
+
+    /// <summary>The proof of the syllables of a plan of a syllabic writing.</summary>
+    /// <returns>The proof, or none.</returns>
+    member _.Crossing = crossing
+
+/// <summary>The cutting of the lines of the syllabic writings and the gluing of the pieces a rule can reach across.</summary>
+[<RequireQualifiedAccess>]
+module internal CrossingKernel =
+    /// <summary>The categories a machine can take into a syllable right after each category, a bit for each: the states the machine can be in after one are found from
+    /// its start over the transitions that take a character.</summary>
+    /// <param name="targets">For each state and category the state the machine goes to when it takes the character, negative when it does not.</param>
+    /// <param name="start">The state between two syllables.</param>
+    /// <returns>The categories by category.</returns>
+    let followers (targets: int array) (start: int) =
+        let states = targets.Length / 64
+        let after: uint64 array = Array.zeroCreate 64
+        let taken = Array.init states (fun state ->
+            let mutable mask = 0UL
+            for category in 0 .. 63 do
+                match targets[state * 64 + category] < 0 with
+                | true -> ()
+                | false -> mask <- mask ||| (1UL <<< category)
+            mask)
+        let reached: bool array = Array.zeroCreate states
+        let queue = Queue<int>()
+        reached[start] <- true
+        queue.Enqueue start
+        while queue.Count > 0 do
+            let state = queue.Dequeue()
+            for category in 0 .. 63 do
+                match targets[state * 64 + category] with
+                | target when target < 0 -> ()
+                | target ->
+                    match target = start with
+                    | true -> ()
+                    | false -> after[category] <- after[category] ||| taken[target]
+                    match reached[target] with
+                    | true -> ()
+                    | false ->
+                        reached[target] <- true
+                        queue.Enqueue target
+        after
+
+    /// <summary>Whether a unit has a character after which a pre-base matra takes no initial form.</summary>
+    /// <param name="cuts">The cuts.</param>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="start">The unit's first character.</param>
+    /// <param name="stop">The character after its last.</param>
+    /// <returns>True when it has.</returns>
+    let private hasLetter (cuts: SyllableCuts) (infos: ReadOnlySpan<GlyphInfo>) start stop =
+        let mutable index = start
+        let mutable found = false
+        while not found && index < stop do
+            let codepoint = infos[index].Codepoint
+            found <- cuts.Columns[int cuts.Blocks[int (codepoint >>> 4)] * UnitProof.BlockSize + int (codepoint &&& 15u)] &&& CutColumn.Letter <> 0uy
+            index <- index + 1
+        found
+
+    /// <summary>Cuts a line where no two characters can come into one syllable, join or compose.</summary>
+    /// <param name="cuts">The cuts of the plan.</param>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="starts">Room for the starts of the units, one more than the characters, written from the first.</param>
+    /// <returns>The units, or zero when the line has a character that is not served, starts with a mark or a default ignorable, or has clusters that do not
+    /// grow from one character to the next.</returns>
+    let cut (cuts: SyllableCuts) (infos: ReadOnlySpan<GlyphInfo>) (starts: Span<int>) =
+        let blocks = cuts.Blocks
+        let mutable units = 0
+        let mutable follows = 0UL
+        let mutable served = infos.Length > 0
+        let mutable index = 0
+        while served && index < infos.Length do
+            let codepoint = infos[index].Codepoint
+            match codepoint < SyllableCuts.End && (index = 0 || infos[index].Cluster > infos[index - 1].Cluster) with
+            | false -> served <- false
+            | true ->
+                let slot = int blocks[int (codepoint >>> 4)] * UnitProof.BlockSize + int (codepoint &&& 15u)
+                let column = cuts.Columns[slot]
+                let attached = column &&& CutColumn.Classes = CutColumn.Attached
+                match follows &&& (1UL <<< int (column &&& CutColumn.Classes)) with
+                | 0UL ->
+                    served <- cuts.Served[slot] && not attached
+                    starts[units] <- index
+                    units <- units + 1
+                | _ -> served <- cuts.Served[slot]
+                match column &&& CutColumn.PreBase <> 0uy && units > 1 && hasLetter cuts infos starts[units - 2] starts[units - 1] with
+                | true -> units <- units - 1
+                | false -> ()
+                follows <- cuts.Follows[slot] ||| (match attached with | true -> follows | false -> 0UL)
+            index <- index + 1
+        match served with
+        | false -> 0
+        | true ->
+            starts[units] <- infos.Length
+            units
+
+    /// <summary>Cuts a line as <see cref="cut"/> does.</summary>
+    /// <param name="cuts">The cuts of the plan.</param>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="line">The line's units, which are written; none when <see cref="cut"/> finds none.</param>
+    let cutInto (cuts: SyllableCuts) (infos: ReadOnlySpan<GlyphInfo>) (line: UnitLine) =
+        line.Reserve infos.Length
+        let units = cut cuts infos (Span line.Starts)
+        line.Cut units
+
+    /// <summary>The entry of a unit glued to the one before it, whose own has the glyphs of both.</summary>
+    let private glued = UnitEntry(0UL, UnitBatch(Array.empty, ImmutableArray.Empty, ImmutableArray.Empty, ImmutableArray.Empty), 0, 0, 0, 0, null, Array.empty, false)
+
+    /// <summary>Whether an entry is that of a unit glued to the one before it.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>True when it is.</returns>
+    let private isGlued (entry: UnitEntry | null) =
+        obj.ReferenceEquals(entry, glued)
+
+    /// <summary>The unit after the last of those glued to one.</summary>
+    /// <param name="line">The line's units.</param>
+    /// <param name="unit">The unit.</param>
+    /// <returns>The unit after.</returns>
+    let extent (line: UnitLine) (unit: int) =
+        let mutable upto = unit + 1
+        while upto < line.Units && isGlued line.Entries[upto] do
+            upto <- upto + 1
+        upto
+
+    /// <summary>The unit before one, over those glued to it.</summary>
+    /// <param name="line">The line's units.</param>
+    /// <param name="unit">The unit.</param>
+    /// <returns>The unit before, or zero at the start of the line.</returns>
+    let private before (line: UnitLine) (unit: int) =
+        let mutable at = unit - 1
+        while at > 0 && isGlued line.Entries[at] do
+            at <- at - 1
+        max at 0
+
+    /// <summary>The unit of some characters, for the table to find or to keep.</summary>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="start">The first character.</param>
+    /// <param name="stop">The character after the last.</param>
+    /// <returns>The unit, with no glyphs.</returns>
+    let private bare (infos: ImmutableArray<GlyphInfo>) start stop =
+        { Letters = infos
+          LetterStart = start
+          LetterCount = stop - start
+          LetterHash = UnitKernel.hashOf (infos.AsSpan()) start stop
+          ShapedInfos = ImmutableArray.Empty
+          ShapedProps = ImmutableArray.Empty
+          ShapedPositions = ImmutableArray.Empty
+          ShapedStart = 0
+          ShapedCount = 0
+          ShapedCluster = 0
+          FoundEdges = null
+          FoundDrift = Array.empty
+          Refused = false }
+
+    /// <summary>Looks up the characters of a unit and those glued to it.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="line">The line's units, in which the entry is written.</param>
+    /// <param name="unit">The unit.</param>
+    /// <returns>The entry, or null when the table does not hold it.</returns>
+    let look (table: UnitTable) (infos: ImmutableArray<GlyphInfo>) (line: UnitLine) (unit: int) =
+        let found = table.Slots.Find (bare infos line.Starts[unit] line.Starts[extent line unit])
+        line.Entries[unit] <- found
+        found
+
+    /// <summary>Whether a rule can reach across the boundary before a unit from the units at its left, the last of them or, over units a lookup skips whole, one farther
+    /// off.</summary>
+    /// <param name="rules">The rules.</param>
+    /// <param name="line">The line's units, all with an entry.</param>
+    /// <param name="unit">The unit, not the first.</param>
+    /// <returns>The unit the rule reaches from, or a negative number when none does.</returns>
+    let private reachedFrom (rules: CrossingRules) (line: UnitLine) unit =
+        let after = nonNull (nonNull line.Entries[unit]).Edges
+        let mutable at = before line unit
+        let mutable edges = nonNull (nonNull line.Entries[at]).Edges
+        match UnitEdges.Meet (edges, after) with
+        | true -> at
+        | false ->
+            let far = rules.Far
+            let wanted0, wanted1, wanted2, wanted3 = after.Right0 &&& far[0], after.Right1 &&& far[1], after.Right2 &&& far[2], after.Right3 &&& far[3]
+            let mutable found = -1
+            let mutable open' = rules.ReachesFar && wanted0 ||| wanted1 ||| wanted2 ||| wanted3 <> 0UL
+            while open' && found < 0 && at > 0 && edges.Passes do
+                at <- before line at
+                edges <- nonNull (nonNull line.Entries[at]).Edges
+                match (edges.Left0 &&& wanted0) ||| (edges.Left1 &&& wanted1) ||| (edges.Left2 &&& wanted2) ||| (edges.Left3 &&& wanted3) with
+                | 0UL -> ()
+                | _ -> found <- at
+            found
+
+    /// <summary>Glues the units of a line a rule can reach across from one to the next, all with an entry, and looks up what is glued. A run of units is glued as one, by
+    /// what each unit shows by itself.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="line">The line's units.</param>
+    /// <returns>The characters of the glued units the table does not hold, or a negative number when the line has one no line may take.</returns>
+    let glue (table: UnitTable) (infos: ImmutableArray<GlyphInfo>) (line: UnitLine) =
+        let mutable missing = 0
+        let mutable sensitive = false
+        let mutable from = 0
+        while from < line.Units do
+            let mutable upto = from + 1
+            while upto < line.Units && UnitEdges.Meet (nonNull (nonNull line.Entries[upto - 1]).Edges, nonNull (nonNull line.Entries[upto]).Edges) do
+                line.Entries[upto - 1] <- (match upto - 1 = from with | true -> line.Entries[from] | false -> glued)
+                upto <- upto + 1
+            match upto = from + 1 with
+            | true -> ()
+            | false ->
+                line.Entries[upto - 1] <- glued
+                match look table infos line from with
+                | null -> missing <- missing + (line.Starts[upto] - line.Starts[from])
+                | entry -> sensitive <- sensitive || entry.Sensitive
+            from <- upto
+        match sensitive with
+        | true -> -1
+        | false -> missing
+
+    /// <summary>Glues the first two units a rule can still reach across, from a unit on.</summary>
+    /// <param name="rules">The rules.</param>
+    /// <param name="line">The line's units, all with an entry.</param>
+    /// <param name="from">The unit.</param>
+    /// <returns>The unit the others were glued to, whose entry is still to be found, or a negative number when no rule can.</returns>
+    let clash (rules: CrossingRules) (line: UnitLine) (from: int) =
+        let mutable unit = match from = 0 with | true -> extent line 0 | false -> from
+        let mutable head = -1
+        while head < 0 && unit < line.Units do
+            match reachedFrom rules line unit with
+            | -1 -> unit <- extent line unit
+            | at ->
+                for index in at + 1 .. unit do
+                    line.Entries[index] <- glued
+                line.Entries[at] <- null
+                head <- at
+        head
+
+    /// <summary>Whether two units of a line may have broken syllables of the same number with none between them, the second of which then gets no dotted
+    /// circle.</summary>
+    /// <param name="line">The line's units, all with an entry.</param>
+    /// <returns>True when they may.</returns>
+    let breaksAlike (line: UnitLine) =
+        let mutable alike = false
+        let mutable since = -1  // the syllables from the start of the last unit with a broken one on, negative before the first
+        let mutable last = 0  // those of that unit
+        let mutable unit = 0
+        while not alike && unit < line.Units do
+            match (nonNull line.Entries[unit]).Edges with
+            | null -> ()
+            | edges when edges.Broken ->
+                let nearest = since - last + 1
+                let farthest = since + edges.Syllables - 1
+                alike <- since >= 0 && farthest / EdgeFlags.Syllables > (nearest - 1) / EdgeFlags.Syllables
+                since <- edges.Syllables
+                last <- edges.Syllables
+            | edges when since >= 0 -> since <- since + edges.Syllables
+            | _ -> ()
+            unit <- unit + 1
+        alike
+
+    /// <summary>Notes a unit as one no line may take from the table.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="line">The line's units.</param>
+    /// <param name="unit">The unit.</param>
+    let refuse (table: UnitTable) (infos: ImmutableArray<GlyphInfo>) (line: UnitLine) (unit: int) =
+        table.Keep { bare infos line.Starts[unit] line.Starts[extent line unit] with Refused = true } |> ignore
+
+    /// <summary>Learns a unit from the glyphs its characters became by themselves, and keeps it when the table has room for it.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="infos">The line's characters.</param>
+    /// <param name="line">The line's units, in which the entry is written.</param>
+    /// <param name="unit">The unit.</param>
+    /// <param name="shaped">The glyphs, the characters numbered from the first of the unit.</param>
+    /// <param name="props">Their properties.</param>
+    /// <param name="positions">Their positions.</param>
+    /// <param name="watch">What was seen of the unit while it was shaped.</param>
+    /// <returns>True when a line may take the unit.</returns>
+    let learn (table: UnitTable) (infos: ImmutableArray<GlyphInfo>) (line: UnitLine) (unit: int) (shaped: ImmutableArray<GlyphInfo>) (props: ImmutableArray<GlyphProps>) (positions: ImmutableArray<GlyphPosition>) (watch: EdgeWatch) =
+        let start = line.Starts[unit]
+        let stop = line.Starts[extent line unit]
+        let edges = watch.Edges
+        let found = { bare infos start stop with ShapedInfos = shaped; ShapedProps = props; ShapedPositions = positions; ShapedCount = shaped.Length; FoundEdges = edges; FoundDrift = watch.Drift; Refused = watch.Sensitive }
+        let entry =
+            match table.Keep found with
+            | null -> UnitEntry(found.LetterHash, UnitBatch(Array.empty, shaped, props, positions), 0, stop - start, 0, shaped.Length, edges, watch.Drift, watch.Sensitive)
+            | kept -> kept
+        line.Entries[unit] <- entry
+        not entry.Sensitive

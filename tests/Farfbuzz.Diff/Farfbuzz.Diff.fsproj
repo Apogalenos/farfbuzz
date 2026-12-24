@@ -82,6 +82,7 @@
         <Compile Include="ComplexShapers/MyanmarDiff.fs" />
         <Compile Include="ComplexShapers/ArabicDiff.fs" />
         <Compile Include="ComplexShapers/UnitProofDiff.fs" />
+        <Compile Include="ComplexShapers/EasternWritings.fs" />
         <Compile Include="ComplexShapers/UnitReuseDiff.fs" />
         <Compile Include="Var/GvarDiff.fs" />
         <Compile Include="Glyph/GlyphOutlineDiff.fs" />
@@ -102,6 +103,7 @@
         <Compile Include="GposContextDiff.fs" />
         <Compile Include="GposAttachSynthDiff.fs" />
         <Compile Include="ComplexShapers/UnitSynthDiff.fs" />
+        <Compile Include="PlainLineDiff.fs" />
         <Compile Include="BudgetDiff.fs" />
         <Compile Include="Main.fs" />
     </ItemGroup>

@@ -357,12 +357,12 @@ module LineShape =
     /// <param name="font">The font.</param>
     /// <param name="scratch">The worker's arrays, holding the glyphs.</param>
     /// <param name="count">The glyphs of the line.</param>
+    /// <param name="budget">The operation budget of the line.</param>
     /// <returns>Whether the arrays hold the finished line.</returns>
-    let private pairLane (kernel: LeanKernel) (settings: GlyphRun) (font: Font) (scratch: LineScratch) (count: int) =
+    let private pairLane (kernel: LeanKernel) (settings: GlyphRun) (font: Font) (scratch: LineScratch) (count: int) (budget: int) =
         match font.SlantXY <> 0f with
         | true -> LeanGeneral
         | false ->
-            let budget = GlyphRun.enteredMaxOpsOf count settings.MaxOps
             match Engine.positionOwnedFirstUnmarked kernel.KernelPlan.GposPairs font scratch.ScratchInfos scratch.ScratchPositions count settings.Flags settings.ClusterLevel budget with
             | ValueNone -> LeanGeneral
             | ValueSome _ -> finishedLean kernel settings.Flags scratch count
@@ -492,7 +492,7 @@ module LineShape =
         | true, false ->
             Sealed.setMasksOf scratch.ScratchInfos count kernel.FinalMask
             LeanDone count
-        | true, true -> pairLane kernel settings font scratch count
+        | true, true -> pairLane kernel settings font scratch count (GlyphRun.enteredMaxOpsOf count settings.MaxOps)
 
     /// <summary>Finishes a line the lookups touch, in the arrays a worker owns: the stages of the kernel's tail for a line no
     /// substitution applies to and the pair lookups the lean loop applies position, as <c>SimpleRun</c> finishes such a line.</summary>
@@ -509,13 +509,19 @@ module LineShape =
             match hit with
             | false -> struct (false, { Known = false; Candidates = UInt64.MaxValue; GlyphDigest = Digest.empty })
             | true -> Engine.admit kernel.OtPlan font kernel.KernelPlan.GsubGlyphLookups kernel.OtPlan.Map.GlobalMask settings.Flags (ReadOnlySpan<GlyphInfo>(infos, 0, count))
+        let budget = GlyphRun.enteredMaxOpsOf count settings.MaxOps
+        let struct (outcome, left) =
+            match substitutes && font.SlantXY = 0f && settings.Flags &&& BufferFlags.ProduceSafeToInsertTatweel = BufferFlags.Default with
+            | false -> struct (DirectOutcome.Refused, budget)
+            | true -> DirectLookups.tryApply kernel.KernelPlan kernel.OtPlan font admission settings.Flags settings.ClusterLevel kernel.Glyphs infos scratch.ScratchProps scratch.ScratchPositions count budget
         let positions = Sealed.anyGlyphIn kernel.KernelPlan.GposCovered (ReadOnlySpan<GlyphInfo>(infos, 0, count))
-        match substitutes, positions with
+        match substitutes && outcome = DirectOutcome.Refused, positions with
         | true, _ -> substituted kernel settings font scratch count admission positions
+        | false, false when outcome = DirectOutcome.Changed -> finishedLean kernel settings.Flags scratch count
         | false, false ->
             Sealed.setMasksOf infos count kernel.FinalMask
             LeanDone count
-        | false, true -> pairLane kernel settings font scratch count
+        | false, true -> pairLane kernel settings font scratch count left
 
     /// <summary>Shapes a line with the kernel in the arrays a worker owns.</summary>
     /// <param name="codec">The decoder.</param>

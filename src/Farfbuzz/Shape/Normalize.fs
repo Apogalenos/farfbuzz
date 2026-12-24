@@ -845,6 +845,15 @@ module internal Normalize =
         let scratch = scanScratchFrom (composed.Infos.AsSpan()) (composed.Props.AsSpan()) 0 ScratchFlags.Default
         { composed with ScratchFlags = composed.ScratchFlags ||| scratch }
 
+    /// <summary>Whether the rounds that follow the decompose round only in a line with a mark would change letters that were normalized without them.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="set">The letters, normalized without those rounds.</param>
+    /// <returns>True when they would.</returns>
+    let internal recomposes plan font (set: WorkingSet) =
+        let finished = finishRounds plan font false (mode plan) { GlyphRun.empty with Infos = set.Infos; Props = set.Props; ContentType = UnicodeContent }
+        not (finished.Infos.AsSpan().SequenceEqual(set.Infos.AsSpan()) && finished.Props.AsSpan().SequenceEqual(set.Props.AsSpan()))
+
     /// <summary>Runs the three rounds of <c>_hb_ot_shape_normalize</c> entirely through the out-buffer machine,
     /// the reference the simple-run batch lookup must match.</summary>
     /// <param name="plan">The plan.</param>

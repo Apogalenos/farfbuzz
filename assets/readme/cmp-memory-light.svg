@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 268" width="880" height="268" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif">
 <title id="t">Memory: HarfBuzzSharp and Farfbuzz on Roboto</title>
-<desc id="d">Managed memory to load it: HarfBuzzSharp 136 bytes of handles (measured 2026-11-10), Farfbuzz 14,016 bytes for the face, the font and one lookup (measured 2026-12-23); Memory the garbage collector cannot see: HarfBuzzSharp the font and everything HarfBuzz builds, Farfbuzz none; One glyph lookup or one advance: HarfBuzzSharp 0 bytes, Farfbuzz 0 bytes; Shaping, per glyph: HarfBuzzSharp native memory, not counted by .NET, Farfbuzz 90 to 396 bytes on the benchmark texts</desc>
+<desc id="d">Managed memory to load it: HarfBuzzSharp 136 bytes of handles (measured 2026-11-10), Farfbuzz 14,256 bytes for the face, the font and one lookup (measured 2026-12-24); Memory the garbage collector cannot see: HarfBuzzSharp the font and everything HarfBuzz builds, Farfbuzz none; One glyph lookup or one advance: HarfBuzzSharp 0 bytes, Farfbuzz 0 bytes; Shaping, per glyph: HarfBuzzSharp native memory, not counted by .NET, Farfbuzz 90 to 395 bytes on the benchmark texts</desc>
 <clipPath id="c"><rect width="880" height="268" rx="18"/></clipPath>
 <g clip-path="url(#c)"><rect width="880" height="268" fill="#f5f5f7"/>
 <rect width="880" height="40" fill="#e8e8ed"/>
@@ -10,7 +10,7 @@
 <text x="678" y="24.5" font-size="13" font-weight="700" fill="#5B3FD4" text-anchor="start" letter-spacing="0.2">Farfbuzz</text>
 <text x="18" y="75.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">Managed memory to load it</text>
 <text x="348" y="75.5" font-size="14" font-weight="400" fill="#1d1d1f" text-anchor="start">136 bytes of handles</text>
-<text x="678" y="65.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">14,016 bytes: face,</text>
+<text x="678" y="65.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">14,256 bytes: face,</text>
 <text x="678" y="85.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">font, one lookup</text>
 <rect x="0" y="102" width="880" height="1" fill="#d2d2d7"/>
 <text x="18" y="127.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">Memory the garbage collector cannot</text>
@@ -26,7 +26,7 @@
 <text x="18" y="241.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">Shaping, per glyph</text>
 <text x="348" y="231.5" font-size="14" font-weight="400" fill="#1d1d1f" text-anchor="start">native memory, not counted</text>
 <text x="348" y="251.5" font-size="14" font-weight="400" fill="#1d1d1f" text-anchor="start">by .NET</text>
-<text x="678" y="231.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">90 to 396 bytes</text>
+<text x="678" y="231.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">90 to 395 bytes</text>
 <text x="678" y="251.5" font-size="14" font-weight="600" fill="#1d1d1f" text-anchor="start">on the benchmark texts</text>
 </g>
 </svg>

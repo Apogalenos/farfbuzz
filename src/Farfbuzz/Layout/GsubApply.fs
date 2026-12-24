@@ -119,7 +119,7 @@ module internal GsubApply =
             | true -> GsubAlternateRandom ({ info with Codepoint = glyph }, props, nextRandom)
             | false -> GsubReplace ({ info with Codepoint = glyph }, props)
 
-    /// <summary>Resolves the alternate index, randomising when the value is <c>HB_OT_MAP_MAX_VALUE</c>.</summary>
+    /// <summary>Resolves the alternate index, randomising when the value is <c>HB_OT_MAP_MAX_VALUE</c>. An empty set has nothing to choose from and never matches.</summary>
     /// <param name="gdef">The GDEF.</param>
     /// <param name="hasGlyphClasses">Whether GDEF glyph classes are present.</param>
     /// <param name="alternates">The alternate set.</param>
@@ -129,10 +129,10 @@ module internal GsubApply =
     /// <param name="props">The current glyph properties.</param>
     /// <param name="randomState">The buffer random state.</param>
     /// <returns>The match outcome.</returns>
-    let private alternateEmit gdef hasGlyphClasses alternates (lookupMask: uint32) random info props randomState =
+    let private alternateEmit gdef hasGlyphClasses (alternates: ImmutableArray<uint32>) (lookupMask: uint32) random info props randomState =
         let shift = BitOperations.TrailingZeroCount lookupMask
         let altIndex = (lookupMask &&& (info : GlyphInfo).Mask) >>> shift
-        match altIndex = MaxValue && random with
+        match altIndex = MaxValue && random && alternates.Length > 0 with
         | true ->
             let next = Matching.randomNumber randomState
             alternatePick gdef hasGlyphClasses alternates (next % uint32 alternates.Length + 1u) next info props true

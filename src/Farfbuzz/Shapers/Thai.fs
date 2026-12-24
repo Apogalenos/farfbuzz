@@ -74,13 +74,31 @@ module internal Thai =
     /// <summary>Whether a code point is a Thai or Lao sara am, <c>IS_SARA_AM</c>.</summary>
     /// <param name="u">The code point.</param>
     /// <returns>True for U+0E33 and U+0EB3.</returns>
-    let private isSaraAm u =
+    let internal isSaraAm u =
         (u &&& ~~~LaoOffset) = SaraAm
+
+    /// <summary>The nikhahit of a sara am, <c>NIKHAHIT_FROM_SARA_AM</c>.</summary>
+    /// <param name="u">The sara am.</param>
+    /// <returns>The nikhahit.</returns>
+    let internal nikhahitOf u =
+        u - SaraAm + Nikhahit
+
+    /// <summary>The sara aa of a sara am, <c>SARA_AA_FROM_SARA_AM</c>.</summary>
+    /// <param name="u">The sara am.</param>
+    /// <returns>The sara aa.</returns>
+    let internal saraAaOf u =
+        u - 1u
+
+    /// <summary>The properties of the nikhahit of a sara am: those of a non-spacing mark that continues its grapheme.</summary>
+    /// <param name="props">The properties of the sara am.</param>
+    /// <returns>The properties.</returns>
+    let private nikhahitProps props =
+        props |> UnicodeProps.setGeneralCategory GeneralCategory.NonSpacingMark |> UnicodeProps.setContinuation
 
     /// <summary>Whether a code point is a Thai or Lao mark above the base, <c>IS_ABOVE_BASE_MARK</c>.</summary>
     /// <param name="u">The code point.</param>
     /// <returns>True for the marks the nikhahit moves over.</returns>
-    let private isAboveBaseMark u =
+    let internal isAboveBaseMark u =
         let thai = u &&& ~~~LaoOffset
         (thai >= 0x0E34u && thai <= 0x0E37u)
         || (thai >= 0x0E47u && thai <= 0x0E4Eu)
@@ -289,10 +307,9 @@ module internal Thai =
                         match isSaraAm info.Codepoint with
                         | false -> struct (RunEdit.NextGlyphs (saraAmFrom cursor.Input cursor.Index - cursor.Index), SaraScan)
                         | true ->
-                            let props = cursor.InputProps[cursor.Index] |> UnicodeProps.setGeneralCategory GeneralCategory.NonSpacingMark |> UnicodeProps.setContinuation
-                            struct (RunEdit.OutputInfo ({ info with Codepoint = info.Codepoint - SaraAm + Nikhahit }, props), SaraScratch)
+                            struct (RunEdit.OutputInfo ({ info with Codepoint = nikhahitOf info.Codepoint }, nikhahitProps cursor.InputProps[cursor.Index]), SaraScratch)
                 | SaraScratch -> struct (RunEdit.AddScratch ScratchFlags.HasContinuations, SaraReplace)
-                | SaraReplace -> struct (RunEdit.ReplaceGlyph (cursor.Input[cursor.Index].Codepoint - 1u), SaraMerge)
+                | SaraReplace -> struct (RunEdit.ReplaceGlyph (saraAaOf cursor.Input[cursor.Index].Codepoint), SaraMerge)
                 | SaraMerge ->
                     let finish = cursor.Output.Length
                     let start = nikhahitStart cursor.Output (finish - 2)
@@ -304,6 +321,16 @@ module internal Thai =
                     match graphemeStart > 0 with
                     | true -> struct (RunEdit.MergeOutGraphemeClusters (graphemeStart - 1, cursor.Output.Length), SaraScan)
                     | false -> struct (RunEdit.NextGlyphs 0, SaraScan)
+
+    /// <summary>The characters of the decomposition for the kernel that works on arrays of its own, <see cref="SaraPass"/> edit for edit.</summary>
+    [<Struct>]
+    type private SaraGlyphs =
+        interface ISaraAmGlyphs with
+            member _.IsSaraAm codepoint = isSaraAm codepoint
+            member _.IsAboveBase codepoint = isAboveBaseMark codepoint
+            member _.Nikhahit codepoint = nikhahitOf codepoint
+            member _.SaraAa codepoint = saraAaOf codepoint
+            member _.NikhahitProps props = nikhahitProps props
 
     /// <summary>Whether any code point of a run is a sara am.</summary>
     /// <param name="infos">The glyphs.</param>
@@ -410,13 +437,23 @@ module internal Thai =
         | true -> puaShaping font decomposed
         | false -> decomposed
 
+    /// <summary>Whether the sara am of a working set may be decomposed on the arrays of the set: it has no positions, as many properties as glyphs, and may
+    /// grow by a glyph for each.</summary>
+    /// <param name="set">The working set.</param>
+    /// <param name="count">The sara am of the set.</param>
+    /// <returns>True when it may.</returns>
+    let private ownsDecomposition (set: WorkingSet) count =
+        set.Successful && not set.HavePositions && set.Props.Length = set.Infos.Length && set.Infos.Length + count <= set.MaxLen
+
     /// <summary>Prepares a working set for the Thai and Lao shaper as <see cref="preprocess"/> does: a set with no sara am and a font with a
-    /// GSUB script for Thai is left as it is, and the others take the pass on a run.</summary>
+    /// GSUB script for Thai is left as it is, the sara am are decomposed on the arrays of the set, and the PUA shaping takes the pass on a run.</summary>
     /// <param name="plan">The plan.</param>
     /// <param name="font">The font.</param>
-    /// <param name="set">The working set.</param>
+    /// <param name="set">The working set, whose arrays the caller made in this call.</param>
     /// <returns>The prepared set.</returns>
     let preprocessSet (plan: OtShapePlan) (font: Font) (set: WorkingSet) =
-        match hasSaraAm (set.Infos.AsSpan()) 0 || (plan.Props.Script = Scripts.Thai && not plan.Map.FoundGsubScript) with
-        | false -> set
-        | true -> GlyphRun.setOf (preprocess plan font (GlyphRun.runOf set))
+        let count = Sealed.countSaraAm (SaraGlyphs()) (set.Infos.AsSpan())
+        match plan.Props.Script = Scripts.Thai && not plan.Map.FoundGsubScript, count with
+        | false, 0 -> set
+        | false, _ when ownsDecomposition set count -> GlyphRun.applyResult set (Sealed.runSaraAmOwned (GlyphRun.inputOfSet set) (SaraGlyphs()) count)
+        | true, _ | false, _ -> GlyphRun.setOf (preprocess plan font (GlyphRun.runOf set))

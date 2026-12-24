@@ -191,14 +191,15 @@ let lookupBytes (kind: int) (flag: int) (subtables: byte array list) (extension:
     let offsets = placed head wrapped
     Array.concat [ u16 (match extension with | true -> 9 | false -> kind); u16 flag; u16 count; Array.concat (offsets |> List.map u16); (match flag &&& 0x10 with | 0 -> [||] | _ -> u16 filteringSet); Array.concat wrapped ]
 
-/// <summary>A GPOS or GSUB table of lookups, with a default script and one feature for each tag.</summary>
+/// <summary>A GPOS or GSUB table of lookups, with one script and one feature for each tag.</summary>
+/// <param name="scriptTag">The script's tag.</param>
 /// <param name="lookups">The lookups, each with its feature tag.</param>
 /// <returns>The table bytes.</returns>
-let layoutTable (lookups: (string * byte array) list) =
+let scriptTable (scriptTag: string) (lookups: (string * byte array) list) =
     let tags = lookups |> List.map fst |> List.distinct
     let langSys = Array.concat [ u16 0; u16 0xFFFF; u16 tags.Length; Array.concat (List.init tags.Length u16) ]
     let script = Array.concat [ u16 4; u16 0; langSys ]
-    let scriptList = Array.concat [ u16 1; Text.Encoding.ASCII.GetBytes "DFLT"; u16 8; script ]
+    let scriptList = Array.concat [ u16 1; Text.Encoding.ASCII.GetBytes scriptTag; u16 8; script ]
     let features =
         tags
         |> List.map (fun tag ->
@@ -215,6 +216,11 @@ let layoutTable (lookups: (string * byte array) list) =
     let header = 10
     let offsets = placed header [ scriptList; featureList; lookupList ]
     Array.concat [ u32 0x00010000; u16 offsets[0]; u16 offsets[1]; u16 offsets[2]; scriptList; featureList; lookupList ]
+
+/// <summary>A GPOS or GSUB table of lookups, with a default script and one feature for each tag.</summary>
+/// <param name="lookups">The lookups, each with its feature tag.</param>
+/// <returns>The table bytes.</returns>
+let layoutTable (lookups: (string * byte array) list) = scriptTable "DFLT" lookups
 
 /// <summary>A table directory around tables, for a font that has glyphs but no outlines.</summary>
 /// <param name="tables">The tags and bytes, in tag order.</param>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 288" width="880" height="288" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif">
   <title id="t">Parsing eight feature strings</title>
-  <desc id="d">Total time to parse eight feature strings, measured on 2026-12-23: Farfbuzz 244 nanoseconds, HarfBuzz 15.1.0 in C++ called from .NET 270 nanoseconds.</desc>
+  <desc id="d">Total time to parse eight feature strings, measured on 2026-12-24: Farfbuzz 250 nanoseconds, HarfBuzz 15.1.0 in C++ called from .NET 278 nanoseconds.</desc>
   <rect width="880" height="288" rx="22" fill="#f5f5f7"/>
   <text x="40" y="52" font-size="22" font-weight="600" fill="#1d1d1f" text-anchor="start" letter-spacing="-0.2">Parsing eight feature strings</text>
   <text x="40" y="76" font-size="14" font-weight="400" fill="#6e6e73" text-anchor="start">Total time in nanoseconds, lower is better</text>
@@ -18,11 +18,11 @@
   <text x="760.0" y="228" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="middle">500</text>
   <text x="40" y="113" font-size="16" font-weight="600" fill="#1d1d1f" text-anchor="start">Farfbuzz</text>
   <text x="40" y="132" font-size="13" font-weight="400" fill="#6e6e73" text-anchor="start">managed .NET code</text>
-  <path d="M300 104 H520.0 Q524.0 104 524.0 108 V122 Q524.0 126 520.0 126 H300 Z" fill="#5B3FD4"/>
-  <text x="534.0" y="120" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">244 ns</text>
+  <path d="M300 104 H525.7 Q529.7 104 529.7 108 V122 Q529.7 126 525.7 126 H300 Z" fill="#5B3FD4"/>
+  <text x="539.7" y="120" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">250 ns</text>
   <text x="40" y="171" font-size="16" font-weight="600" fill="#1d1d1f" text-anchor="start">HarfBuzz 15.1.0</text>
   <text x="40" y="190" font-size="13" font-weight="400" fill="#6e6e73" text-anchor="start">C++, called from .NET</text>
-  <path d="M300 162 H544.7 Q548.7 162 548.7 166 V180 Q548.7 184 544.7 184 H300 Z" fill="#8e8e93"/>
-  <text x="558.7" y="178" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">270 ns</text>
-  <text x="40" y="264" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="start">One BenchmarkDotNet run on .NET 10, x64 macOS, 2026-12-23. Strings: kern, -liga, -dlig, aalt=2, kern[3:5], salt[:5]=3, +calt[2], 'ss01' on.</text>
+  <path d="M300 162 H552.0 Q556.0 162 556.0 166 V180 Q556.0 184 552.0 184 H300 Z" fill="#8e8e93"/>
+  <text x="566.0" y="178" font-size="15" font-weight="600" fill="#1d1d1f" text-anchor="start">278 ns</text>
+  <text x="40" y="264" font-size="12" font-weight="400" fill="#6e6e73" text-anchor="start">One BenchmarkDotNet run on .NET 10, x64 macOS, 2026-12-24. Strings: kern, -liga, -dlig, aalt=2, kern[3:5], salt[:5]=3, +calt[2], 'ss01' on.</text>
 </svg>

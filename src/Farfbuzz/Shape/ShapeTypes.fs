@@ -374,11 +374,12 @@ type internal UnitMeasures =
             && this.AcrossEmbolden = other.AcrossEmbolden && this.UpEmbolden = other.UpEmbolden && this.InPlace = other.InPlace && this.Slant = other.Slant
             && this.Level = other.Level && this.Coords.AsSpan().SequenceEqual(other.Coords.AsSpan())
 
-/// <summary>How an Arabic plan reuses the independent stretches of its lines: the proof of which letters are independent, made once some text was shaped, and the
-/// tables of what the stretches become, one for each of the latest measures the plan was asked with. The cells compare equal whatever they
-/// hold.</summary>
+/// <summary>How an Arabic or a Thai plan reuses the independent stretches of its lines: the proof of which letters are independent, made once some text was
+/// shaped, and the tables of what the stretches become, one for each of the latest measures the plan was asked with. The cells compare equal
+/// whatever they hold.</summary>
 type internal UnitProgram =
     { Answer: Memo<ProofAnswer>
+      Whole: Memo<GsubWindow>  // all the substitutions of a plan without pauses as one window, for the learning of its units
       Tables: KeyedSlot<UnitMeasures, UnitTable>
       Settings: UnitSettings }
 
@@ -391,9 +392,10 @@ type ShapePlan =
           GposCovered: ImmutableArray<uint64>  // the same for the GPOS subtables
           GsubLookupCovered: ImmutableArray<ImmutableArray<uint64>>  // the same for each GSUB lookup, by index in the table
           GsubGlyphLookups: ImmutableArray<uint64>  // for each glyph, a bit per position of the first 64 lookups of the map whose subtables cover it
+          GsubDirect: SlotArray<DirectLookup>  // what the direct loop can do with each of the first 64 GSUB lookups of the map, worked out the first time a line needs it
           GsubWindows: ImmutableArray<GsubWindow>  // the lookups between the pauses of the map that run a function, then those after the last
           GposLookupCovered: ImmutableArray<ImmutableArray<uint64>>  // the same for each GPOS lookup, by index in the table
           GposGlyphLookups: ImmutableArray<uint64>  // the same for the first 64 GPOS lookups of the map
           GposPairs: PairProgram  // the GPOS lookups made of pair adjustments, compiled for the pair loops
           Syllables: SyllableProgram voption  // how the plan reuses the syllables of its lines, none when it does not
-          Units: UnitProgram voption }  // how the plan reuses the independent stretches of its Arabic lines, none when it does not
+          Units: UnitProgram voption }  // how the plan reuses the independent stretches of its Arabic or Thai lines, none when it does not

@@ -149,6 +149,7 @@
         <Compile Include="Layout/GposLookups.fs" />
         <Compile Include="Layout/GposAttach.fs" />
         <Compile Include="Layout/Engine.fs" />
+        <Compile Include="Layout/DirectLookups.fs" />
         <Compile Include="Layout/GposApply.fs" />
         <Compile Include="Aat/KerxStateMachines.fs" />
         <Compile Include="Layout/Kern.fs" />
@@ -190,6 +191,7 @@
         <Compile Include="Shape/SyllableReuse.fs" />
         <Compile Include="Shape/GeneralLine.fs" />
         <Compile Include="Shape/UnitProof.fs" />
+        <Compile Include="Shape/SyllableProof.fs" />
         <Compile Include="Shape/UnitReuse.fs" />
         <Compile Include="Shape/Execute.fs" />
         <Compile Include="Shape/Verify.fs" />

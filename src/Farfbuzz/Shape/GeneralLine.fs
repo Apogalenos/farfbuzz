@@ -697,22 +697,117 @@ module internal GeneralLine =
         | false -> ValueNone
         | true -> shapeNormalized plan otPlan font run.SegmentProperties.Direction (Normalize.runOwnedSet otPlan font (afterPropertiesSet otPlan font (OtProps.setUnicodePropsFreshSet otPlan.Map.GlobalMask run)))
 
+    /// <summary>Whether a window has a lookup that is not confined to one syllable.</summary>
+    /// <param name="lookups">The lookups of the window.</param>
+    /// <param name="index">The next lookup.</param>
+    /// <returns>True when it has.</returns>
+    [<TailCall>]
+    let rec private crosses (lookups: ImmutableArray<LookupMap>) index =
+        match index < lookups.Length with
+        | false -> false
+        | true ->
+            match lookups[index].PerSyllable with
+            | false -> true
+            | true -> crosses lookups (index + 1)
+
+    /// <summary>Applies the lookups of a window to a stretch of a line under a watch.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="watch">The watch.</param>
+    /// <param name="window">The window.</param>
+    /// <param name="set">The stretch.</param>
+    /// <returns>The stretch after the lookups, or none when it is not plain or the work depended on its length.</returns>
+    let private watchedWindow (plan: ShapePlan) (font: Font) (watch: IWindowWatch) (window: GsubWindow) (set: WorkingSet) =
+        match window.WindowLookups.IsEmpty with
+        | true -> ValueSome set
+        | false ->
+            watch.Enter(window.WindowLookups.Length, crosses window.WindowLookups 0, set.Infos.AsSpan(), set.Props.AsSpan())
+            match Engine.applyGsubWindowWatched plan.GsubLookupCovered font.Ot.Gsub.Value window font set watch with
+            | ValueSome (struct (applied, false, _)) ->
+                watch.Leave ()
+                ValueSome applied
+            | ValueSome (struct (_, true, _)) | ValueNone -> ValueNone
+
+    /// <summary>Applies the substitutions of a plan with pauses to a stretch of a line under a watch, stage by stage.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="watch">The watch.</param>
+    /// <param name="stage">The next stage.</param>
+    /// <param name="window">The next window.</param>
+    /// <param name="set">The stretch.</param>
+    /// <returns>The stretch after the substitutions, or none.</returns>
+    [<TailCall>]
+    let rec private watchedFrom (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (watch: IWindowWatch) stage window (set: WorkingSet) =
+        match stage < otPlan.Map.GsubStages.Length with
+        | false -> watchedWindow plan font watch plan.GsubWindows[window] set
+        | true ->
+            match PauseKind.runsFunction otPlan.Map.GsubStages[stage].Pause with
+            | false -> watchedFrom plan otPlan font watch (stage + 1) window set
+            | true ->
+                match watchedWindow plan font watch plan.GsubWindows[window] set with
+                | ValueNone -> ValueNone
+                | ValueSome applied -> watchedFrom plan otPlan font watch (stage + 1) (window + 1) (ShaperHooks.applyPauseSet otPlan.Map.GsubStages[stage].Pause otPlan font applied)
+
+    /// <summary>Applies the substitutions of a plan to a stretch of a line under a watch.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="whole">All the substitutions as one window, for a plan without pauses.</param>
+    /// <param name="watch">The watch.</param>
+    /// <param name="ready">The stretch with its glyphs and classes.</param>
+    /// <returns>The stretch after the substitutions, or none.</returns>
+    let private watchedLookups (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (whole: Memo<GsubWindow>) (watch: IWindowWatch) (ready: WorkingSet) =
+        match otPlan.Map.HasPauses, whole.TryGet () with
+        | true, _ -> watchedFrom plan otPlan font watch 0 0 ready
+        | false, ValueSome window -> watchedWindow plan font watch window ready
+        | false, ValueNone -> watchedWindow plan font watch (whole.Set (Engine.gsubWindowOf otPlan font 0 otPlan.Map.GsubLookups.Length)) ready
+
+    /// <summary>Shapes a stretch of a line by itself as <see cref="tryShapeStretch"/> does, under a watch that notes what the rules of the lookups see of it from
+    /// outside.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="otPlan">The ot plan.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="whole">All the substitutions as one window, for a plan without pauses.</param>
+    /// <param name="watch">The watch.</param>
+    /// <param name="run">The run of the stretch, not empty, with glyphs of its own, which are written.</param>
+    /// <returns>The shaped set, or none when the stretch tells nothing.</returns>
+    let internal tryShapeWatched (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (whole: Memo<GsubWindow>) (watch: EdgeWatch) (run: GlyphRun) =
+        let entered = OtProps.setUnicodePropsFreshSet otPlan.Map.GlobalMask run
+        let prepared = afterPropertiesSet otPlan font entered
+        watch.Prepare(prepared.Props.AsSpan())
+        let normalized = Normalize.runOwnedSet otPlan font prepared
+        match watch.TakenApart normalized.Infos.Length && Normalize.recomposes otPlan font normalized with
+        | true -> watch.Part ()
+        | false -> ()
+        match watchedLookups plan otPlan font whole watch (glyphsOfSet otPlan font normalized) with
+        | ValueNone -> ValueNone
+        | ValueSome set ->
+            watch.Place(set.Infos.AsSpan(), set.Props.AsSpan(), set.ScratchFlags)
+            match positionedSetLeft plan otPlan font run.SegmentProperties.Direction set with
+            | ValueSome (Ok struct (shaped, left)) when left > 0 && shaped.Successful -> ValueSome shaped
+            | ValueNone | ValueSome (Ok _) | ValueSome (Error _) -> ValueNone
+
     /// <summary>Shapes a stretch of a line by itself under the limits its run has, for a caller that puts the glyphs of the line together from such stretches:
     /// only a stretch that succeeded with operations left, and whose work did not depend on its length, tells what its characters become in a
     /// longer line.</summary>
     /// <param name="plan">The plan.</param>
     /// <param name="otPlan">The ot plan.</param>
     /// <param name="font">The font.</param>
+    /// <param name="whole">All the substitutions as one window, for a plan without pauses.</param>
+    /// <param name="watch">Sees what of the stretch reaches the rest of a line through the count of the glyphs.</param>
     /// <param name="run">The run of the stretch, not empty, with glyphs of its own, which are written.</param>
     /// <returns>The shaped set and the ligature ids its lookups took, or none when the stretch tells nothing.</returns>
-    let internal tryShapeStretch (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (run: GlyphRun) =
+    let internal tryShapeStretch (plan: ShapePlan) (otPlan: OtShapePlan) (font: Font) (whole: Memo<GsubWindow>) (watch: StretchWatch) (run: GlyphRun) =
         let entered = OtProps.setUnicodePropsFreshSet otPlan.Map.GlobalMask run
         let watched = { entered with ScratchFlags = entered.ScratchFlags ||| ScratchFlags.LineWatched }
-        let struct (substituted, _) = lookupsSet plan otPlan font (glyphsOfSet otPlan font (Normalize.runOwnedSet otPlan font (afterPropertiesSet otPlan font watched)))
-        match positionedSetLeft plan otPlan font run.SegmentProperties.Direction substituted with
-        | ValueSome (Ok struct (shaped, left)) when left > 0 && shaped.Successful && shaped.ScratchFlags &&& (ScratchFlags.LineWatched ||| ScratchFlags.LineBound) = ScratchFlags.LineWatched ->
-            ValueSome (struct (shaped, int substituted.Serial))
-        | ValueNone | ValueSome (Ok _) | ValueSome (Error _) -> ValueNone
+        match watchedLookups plan otPlan font whole watch (glyphsOfSet otPlan font (Normalize.runOwnedSet otPlan font (afterPropertiesSet otPlan font watched))) with
+        | ValueNone -> ValueNone
+        | ValueSome substituted ->
+            match positionedSetLeft plan otPlan font run.SegmentProperties.Direction substituted with
+            | ValueSome (Ok struct (shaped, left)) when left > 0 && shaped.Successful && shaped.ScratchFlags &&& (ScratchFlags.LineWatched ||| ScratchFlags.LineBound) = ScratchFlags.LineWatched ->
+                ValueSome (struct (shaped, int substituted.Serial))
+            | ValueNone | ValueSome (Ok _) | ValueSome (Error _) -> ValueNone
 
     /// <summary>Shapes a line that keeps its marks on one working set, through the stages of <see cref="OtShaper.shape"/>: the result of
     /// <see cref="Execute.runGeneral"/> in every field.</summary>

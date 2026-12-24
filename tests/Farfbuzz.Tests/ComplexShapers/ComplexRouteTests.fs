@@ -697,6 +697,47 @@ let tests =
                     Expect.isFalse input.Successful "the three operations of the budget are spent before the normaliser"
                     expectSameRunAll "normalised" (Normalize.runPass plan plain input) (Normalize.run plan plain input)
         }
+        test "Thai and Lao: a working set decomposes its sara am as the pass does, at every cluster level, limit and state of the buffer" {
+            let plain = Font.create (Face.create (UpstreamFiles.read "test/fuzzing/fonts/kanit.ttf") 0u)
+            let bare = Font.create (Face.create (stripped (UpstreamFiles.read "test/fuzzing/fonts/kanit.ttf")) 0u)
+            let codepoint =
+                Gen.frequency
+                    [ 5, Gen.elements [ 0x0E33; 0x0E33; 0x0EB3 ]
+                      5, Gen.elements [ 0x0E31; 0x0E34; 0x0E37; 0x0E38; 0x0E3B; 0x0E47; 0x0E48; 0x0E4D; 0x0E4E; 0x0EB4; 0x0EBB; 0x0EC8 ]
+                      6, Gen.elements [ 0x0E01; 0x0E0D; 0x0E1B; 0x0E32; 0x0E40; 0x0E81; 0x20; 0x61; 0x200D ] ]
+            let cases =
+                gen {
+                    let! length = Gen.choose (1, 24)
+                    let! text = Gen.arrayOfLength length (Gen.map uint32 codepoint)
+                    let! level = Gen.elements [ ClusterLevel.MonotoneGraphemes; ClusterLevel.MonotoneCharacters; ClusterLevel.Characters; ClusterLevel.Graphemes ]
+                    let! room = Gen.frequency [ 3, Gen.constant GlyphRun.MaxLenDefault; 2, Gen.choose (0, 12) |> Gen.map ((+) length) ]
+                    let! script = Gen.elements [ Scripts.Thai; Scripts.Thai; Scripts.Lao ]
+                    let! state = Gen.choose (0, 11)
+                    return struct (text, level, room, script, state)
+                }
+            let decomposed = ref 0
+            for struct (text, level, room, script, state) in Gen.sampleWithSeed (Rnd Seed) 30 CaseCount cases do
+                let entered =
+                    GlyphRun.addCodepoints (ReadOnlySpan text) 0 text.Length GlyphRun.empty
+                    |> GlyphRun.withDirection Ltr
+                    |> GlyphRun.withScript script
+                    |> GlyphRun.withClusterLevel level
+                    |> OtProps.setUnicodeProps 0x80000000u
+                    |> TailCalls.settle
+                let input =
+                    match state with
+                    | 0 -> { entered with MaxLen = room; Successful = false }
+                    | 1 -> { entered with MaxLen = room; HavePositions = true; Positions = ImmutableArray.CreateRange (Array.zeroCreate<GlyphPosition> text.Length) }
+                    | _ -> { OtProps.formClusters entered with MaxLen = room }
+                for font in [ plain; bare ] do
+                    match Execute.createPlan font input.SegmentProperties ImmutableArray<Feature>.Empty ValueNone with
+                    | Ok { Ot = ValueSome plan } ->
+                        let shown = text |> Array.map (fun c -> c.ToString "X4") |> String.concat " "
+                        let prepared = compareStage $"{shown}, level {level}, room {room}, state {state}" (ShaperHooks.preprocess plan font) (ShaperHooks.preprocessSet plan font) input
+                        decomposed.Value <- decomposed.Value + (match prepared.Infos.Length > text.Length with | true -> 1 | false -> 0)
+                    | Ok _ | Error _ -> failtest "the plan is made"
+            Expect.isGreaterThan decomposed.Value CaseCount "most lines have a sara am"
+        }
         test "Devanagari: a map that shares the cell of another map keeps the lookups ready only for the lookups it was built from" {
             let index = subjects |> List.findIndex (fun subject -> subject.Name = "Devanagari")
             let struct (font, _) = fontsOf.Value[index]

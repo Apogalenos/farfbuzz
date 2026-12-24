@@ -16,43 +16,62 @@ let private Seed = 0x50524F4FUL
 /// <summary>The path of a Nastaliq, a Naskh of many ligatures, and a font whose lookups skip base glyphs.</summary>
 let private nastaliq, private amiri, private gulzar = "perf/fonts/NotoNastaliqUrdu-Regular.ttf", "perf/fonts/Amiri-Regular.ttf", "perf/fonts/Gulzar-Regular.ttf"
 
+/// <summary>The path of a Thai font with a GSUB script for Thai.</summary>
+let private kanit = "test/fuzzing/fonts/kanit.ttf"
+
 /// <summary>A subset of the Nastaliq that holds alef and lam and no space.</summary>
 let private spaceless = "test/subset/data/expected/layout.notonastaliqurdu/NotoNastaliqUrdu-Regular.default.627,644.ttf"
 
-/// <summary>The run of a text in the Arabic script.</summary>
+/// <summary>The run of a text in a script.</summary>
+/// <param name="script">The script.</param>
 /// <param name="direction">The direction.</param>
 /// <param name="text">The text.</param>
 /// <returns>The run.</returns>
-let private runOf direction (text: string) =
+let private runIn script direction (text: string) =
     let codepoints = text.EnumerateRunes() |> Seq.map (fun rune -> uint32 rune.Value) |> Seq.toArray
-    GlyphRun.addCodepoints (ReadOnlySpan codepoints) 0 codepoints.Length GlyphRun.empty |> GlyphRun.withDirection direction |> GlyphRun.withScript Scripts.Arabic
+    GlyphRun.addCodepoints (ReadOnlySpan codepoints) 0 codepoints.Length GlyphRun.empty |> GlyphRun.withDirection direction |> GlyphRun.withScript script
+
+/// <summary>A font of the upstream files with its plan for a script.</summary>
+/// <param name="script">The script.</param>
+/// <param name="path">The path.</param>
+/// <param name="direction">The direction of the plan.</param>
+/// <param name="features">The user features.</param>
+/// <returns>The font and the plan.</returns>
+let private plannedIn script path direction (features: Feature list) =
+    let font = Font.create (Face.create (UpstreamFiles.read path) 0u)
+    struct (font, OtPlan.create font (GlyphRun.segmentProperties (runIn script direction "")) (ImmutableArray.CreateRange features))
 
 /// <summary>A font of the upstream files with its Arabic plan.</summary>
 /// <param name="path">The path.</param>
 /// <param name="direction">The direction of the plan.</param>
 /// <param name="features">The user features.</param>
 /// <returns>The font and the plan.</returns>
-let private planned path direction (features: Feature list) =
-    let font = Font.create (Face.create (UpstreamFiles.read path) 0u)
-    struct (font, OtPlan.create font (GlyphRun.segmentProperties (runOf direction "")) (ImmutableArray.CreateRange features))
+let private planned path direction (features: Feature list) = plannedIn Scripts.Arabic path direction features
 
-/// <summary>The cutter of a font: the places a text is cut at, each the number of a unit's first character, or nothing when the text has a character the
-/// proof does not serve.</summary>
+/// <summary>The cutter of a font for a script: the places a text is cut at, each the number of a unit's first character, or nothing when the text has a
+/// character the proof does not serve.</summary>
+/// <param name="script">The script.</param>
+/// <param name="direction">The direction of its lines.</param>
 /// <param name="path">The font's path.</param>
 /// <returns>The function from a text to the places.</returns>
-let private cutter path =
-    let struct (font, plan) = planned path Rtl []
+let private cutterIn script direction path =
+    let struct (font, plan) = plannedIn script path direction []
     match UnitProver.create plan font with
     | ValueNone -> failtest $"{path} is refused"
     | ValueSome proof ->
         let prover: LetterProver = { Plan = UnitProver.proverOf plan font proof }
         fun text ->
-            let run = runOf Rtl text
+            let run = runIn script direction text
             let starts: int array = Array.zeroCreate (run.Infos.Length + 1)
             let units = UnitKernel.cut prover proof (run.Infos.AsSpan()) (Span starts) |> TailCalls.settle
             match units with
             | 0 -> []
             | _ -> List.ofArray starts[.. units]
+
+/// <summary>The cutter of a font for Arabic lines.</summary>
+/// <param name="path">The font's path.</param>
+/// <returns>The function from a text to the places.</returns>
+let private cutter path = cutterIn Scripts.Arabic Rtl path
 
 /// <summary>Whether a text is one unit.</summary>
 /// <param name="cut">The cutter.</param>
@@ -133,5 +152,25 @@ let tests =
                     | starts ->
                         Expect.equal struct (List.head starts, List.last starts) struct (0, line.Length) line
                         Expect.isTrue (List.pairwise starts |> List.forall (fun (at, next) -> at < next)) line
+        }
+        test "a Thai sara am belongs to the letter before it, whatever marks stand between them" {
+            let cut = cutterIn Scripts.Thai Ltr kanit
+            Expect.equal (cut "นนน") [ 0; 1; 2; 3 ] "letters that no rule brings together are apart"
+            for syllable in [ "น\u0E33"; "น\u0E49\u0E33"; "น\u0E38\u0E33"; "น\u0E31\u0E48\u0E33"; "น\u200B\u0E33"; "น\u0E33\u0E33" ] do
+                Expect.equal (cut $"น{syllable}น") [ 0; 1; 1 + syllable.Length; 2 + syllable.Length ] $"{syllable} between two letters"
+        }
+        test "a Thai line is not cut when it starts with a sara am or a mark, or has a character the nikhahit moves over that is no mark, or one of another writing" {
+            let cut = cutterIn Scripts.Thai Ltr kanit
+            for line in [ "\u0E33น"; "\u0E48น"; "น\u0E3Bน"; "น\u0E3B\u0E33"; "นລ"; "นب" ] do
+                Expect.isEmpty (cut line) line
+            Expect.isNonEmpty (cut "น a1") "Latin and digits are served"
+            Expect.isEmpty (cutter amiri "بน") "Thai is not, in an Arabic line"
+        }
+        test "a Thai plan has a proof only from left to right in a font with a GSUB script for Thai" {
+            for path, direction, served in [ kanit, Ltr, true; kanit, Rtl, false; kanit, Ttb, false; amiri, Ltr, false ] do
+                let struct (font, plan) = plannedIn Scripts.Thai path direction []
+                Expect.equal (ValueOption.isSome (UnitProver.create plan font)) served $"{path}, {direction}"
+            let struct (font, plan) = plannedIn Scripts.Lao kanit Ltr []
+            Expect.isTrue (ValueOption.isNone (UnitProver.create plan font)) "Lao has none"
         }
     ]

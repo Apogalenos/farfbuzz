@@ -49,6 +49,7 @@ module internal Execute =
           GposCovered = Engine.gposCovered compiled font
           GsubLookupCovered = Engine.gsubLookupCovered compiled font
           GsubGlyphLookups = Engine.gsubGlyphLookups compiled font
+          GsubDirect = SlotArray<DirectLookup>(min compiled.Map.GsubLookups.Length DirectLookups.Positions)
           GsubWindows = Engine.gsubWindows compiled font
           GposLookupCovered = lookupCovered
           GposGlyphLookups = glyphLookups
@@ -69,7 +70,7 @@ module internal Execute =
             match chooseShaper names 0 with
             | ValueNone -> Error (NoShaperSucceeded names)
             | ValueSome ChooseOt -> Ok (otPlan font props features)
-            | ValueSome ChooseFallback -> Ok { ShaperName = FallbackShaperName; Ot = ValueNone; GsubCovered = ImmutableArray.Empty; GposCovered = ImmutableArray.Empty; GsubLookupCovered = ImmutableArray.Empty; GsubGlyphLookups = ImmutableArray.Empty; GsubWindows = ImmutableArray.Empty; GposLookupCovered = ImmutableArray.Empty; GposGlyphLookups = ImmutableArray.Empty; GposPairs = PairTables.none; Syllables = ValueNone; Units = ValueNone }
+            | ValueSome ChooseFallback -> Ok { ShaperName = FallbackShaperName; Ot = ValueNone; GsubCovered = ImmutableArray.Empty; GposCovered = ImmutableArray.Empty; GsubLookupCovered = ImmutableArray.Empty; GsubGlyphLookups = ImmutableArray.Empty; GsubDirect = SlotArray<DirectLookup>(0); GsubWindows = ImmutableArray.Empty; GposLookupCovered = ImmutableArray.Empty; GposGlyphLookups = ImmutableArray.Empty; GposPairs = PairTables.none; Syllables = ValueNone; Units = ValueNone }
 
     /// <summary>The same plan without its reuse of syllables, so that every line is shaped through all its lookups: the reference the reuse is
     /// tested and measured against.</summary>

@@ -167,8 +167,13 @@ let private rows () =
                   FontPath = Path.Combine(upstream, pair.Font)
                   Text = File.ReadAllBytes(Path.Combine(upstream, pair.Text))
                   Description = "the Universal Declaration of Human Rights, fetched by build.fsx bench-data" })
+    let easternRows =
+        Corpus.easternPairs
+        |> List.filter (fun pair -> File.Exists pair.Font && File.Exists pair.Text)
+        |> List.map (fun pair -> { Name = pair.Name; FontPath = pair.Font; Text = File.ReadAllBytes pair.Text; Description = "the Universal Declaration of Human Rights, fetched by build.fsx bench-data" })
     upstreamRows
     @ scriptRows
+    @ easternRows
     @ [ synthetic "Thai/kanit" thaiPath { Bases = [ (0x0E01, 0x0E2E) ]; Marks = [ (0x0E31, 0x0E31); (0x0E34, 0x0E3A); (0x0E47, 0x0E4E) ]; Joiner = []; Leading = [ (0x0E40, 0x0E44) ] } "generated: 1,500 lines of 8 words of 1 to 3 syllables (leading vowel, consonant, up to 2 above or below marks)"
         synthetic "Hebrew/NotoIKEAHebrew" (subset "NotoIKEAHebrewLatin-Regular.ttf") { Bases = [ (0x05D0, 0x05EA) ]; Marks = [ (0x05B0, 0x05BC) ]; Joiner = []; Leading = [] } "generated: 1,500 lines of 8 words of 1 to 3 letters with up to 2 points"
         synthetic "Khmer/Khmer.ttf" (subset "Khmer.ttf") { Bases = [ (0x1780, 0x17A2) ]; Marks = [ (0x17B6, 0x17C5); (0x17C6, 0x17D1) ]; Joiner = [ 0x17D2 ]; Leading = [] } "generated: 1,500 lines of 8 words of consonant, optional coeng and consonant, vowels and signs"

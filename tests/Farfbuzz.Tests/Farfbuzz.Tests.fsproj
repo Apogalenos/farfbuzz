@@ -154,6 +154,7 @@
         <Compile Include="Shape/SyllableReuseTests.fs" />
         <Compile Include="Shape/UnitProofTests.fs" />
         <Compile Include="Shape/UnitReuseTests.fs" />
+        <Compile Include="Shape/SyllableProofTests.fs" />
         <Compile Include="AcceleratorTests.fs" />
         <Compile Include="AllocationTests.fs" />
         <Compile Include="Main.fs" />

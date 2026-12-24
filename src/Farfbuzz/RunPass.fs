@@ -1076,6 +1076,36 @@ module internal PairStep =
     let inline gap (step: int64) =
         int ((step >>> GapShift) &&& int64 MaxGap)
 
+/// <summary>One rule of a substitution lookup the direct loop applies: the glyphs it starts at with what becomes of each, and the glyphs that must stand
+/// before and after them.</summary>
+[<NoEquality; NoComparison>]
+type internal DirectRule =
+    { RuleDecisions: int array // by glyph: 0 for one the rule does not start at, -1 for one it leaves alone, else the glyph it becomes plus one
+      RuleBefore: ImmutableArray<ImmutableArray<uint64>> // the sets of the glyphs before, nearest first
+      RuleAfter: ImmutableArray<ImmutableArray<uint64>> // the sets of the glyphs after, nearest first
+      RuleChained: bool // a chained rule, whose match is flagged unsafe to break over all the glyphs it read
+      RuleRecurses: bool } // a chained rule that applies another lookup, which costs an operation
+
+/// <summary>What the direct loop can do with a substitution lookup on a line of which no glyph is a mark or default ignorable.</summary>
+[<NoEquality; NoComparison>]
+type internal DirectLookup =
+    | DirectRules of directRules: ImmutableArray<DirectRule> // applied in place, the first rule that matches deciding
+    | DirectLigatures of directSeconds: ImmutableArray<uint64> // told not to apply, when no glyph it covers is followed by one of these
+    | DirectRefused
+
+/// <summary>What the direct loop needs of a font, implemented by a struct so the loop inlines it.</summary>
+type internal IDirectGlyphs =
+    /// <summary>The properties of a glyph that replaces another, <c>_hb_glyph_info_set_glyph_props</c> for a single substitution.</summary>
+    /// <param name="glyph">The new glyph.</param>
+    /// <param name="props">The properties of the glyph it replaces.</param>
+    /// <returns>The properties.</returns>
+    abstract Replaced: glyph: uint32 * props: GlyphProps -> GlyphProps
+    /// <summary>Reads the default horizontal advance of a glyph.</summary>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="metrics">The bytes of the horizontal metrics.</param>
+    /// <returns>The advance.</returns>
+    abstract DirectAdvance: glyph: uint32 * metrics: ReadOnlySpan<byte> -> int
+
 /// <summary>One pair-adjustment subtable compiled into flat arrays for the pair loops of <see cref="Sealed"/>, so that a pair
 /// is found by one hash probe (format 1) or three array reads (format 2) and no structure is unpacked. A subtable the arrays
 /// cannot represent exactly, or that is no pair adjustment, is of the general kind and holds nothing: the pair loops leave

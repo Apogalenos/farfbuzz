@@ -50,6 +50,30 @@ let scriptPairs =
       { Name = "NotoNaskhArabic/ar-udhr"; Font = font "NotoNaskhArabic-Regular.ttf"; Text = text "ar-udhr.txt" }
       { Name = "NotoSansHebrew/he-udhr"; Font = font "NotoSansHebrew-Regular.ttf"; Text = text "he-udhr.txt" } ]
 
+/// <summary>The eastern scripts, measured by the complex-script benchmarks and not in the speed comparison: the Universal Declaration of Human Rights in
+/// each script that has one, fetched as the texts of <see cref="scriptPairs"/> are, shaped with Noto.</summary>
+let easternPairs =
+    let data = Path.Combine(RepositoryPaths.root (), "artifacts", "bench-data")
+    let pair name font text = { Name = $"{font}/{name}"; Font = Path.Combine(data, "fonts", $"{font}-Regular.ttf"); Text = Path.Combine(data, "texts", $"{text}-udhr.txt") }
+    [ pair "Bengali" "NotoSansBengali" "bn"
+      pair "Punjabi" "NotoSansGurmukhi" "pa"
+      pair "Gujarati" "NotoSansGujarati" "gu"
+      pair "Tamil" "NotoSansTamil" "ta"
+      pair "Telugu" "NotoSansTelugu" "te"
+      pair "Kannada" "NotoSansKannada" "kn"
+      pair "Malayalam" "NotoSansMalayalam" "ml"
+      pair "Sinhala" "NotoSansSinhala" "si"
+      pair "Lao" "NotoSansLao" "lo"
+      pair "Khmer" "NotoSansKhmer" "km"
+      pair "Burmese" "NotoSansMyanmar" "my"
+      pair "Tibetan" "NotoSerifTibetan" "bo"
+      pair "Javanese" "NotoSansJavanese" "jv-java"
+      pair "Tai Tham" "NotoSansTaiTham" "kkh-lana"
+      pair "Tai Viet" "NotoSansTaiViet" "blt"
+      pair "Chakma" "NotoSansChakma" "ccp"
+      pair "Dhivehi" "NotoSansThaana" "dv"
+      pair "Yi" "NotoSansYi" "ii" ]
+
 /// <summary>Whether every file of the added pairs has been fetched.</summary>
 /// <returns>True when <c>dotnet fsi build.fsx bench-data</c> has run.</returns>
 let scriptPairsFetched () =

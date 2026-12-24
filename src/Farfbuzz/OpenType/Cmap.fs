@@ -35,6 +35,7 @@ type internal CmapAccel =
       Low: Lazy<ImmutableArray<uint32>>  // built at the first lookup above U+00FF
       Index: Lazy<CmapIndex>  // built at the first lookup above U+20FF
       Pages: Memo<CmapPages>  // made at the first lookup above U+20FF, then filled a code point at a time
+      Simple: Memo<SimplePages>  // the glyph, category and class of each simple code point in one entry, filled a code point at a time
       Presence: Memo<PresencePages>  // made at the first presence query, then a page of 256 code points at a time
       Present: bool }
 
@@ -300,7 +301,7 @@ module internal Cmap =
     let load (face: Face) (os2: Os2) : CmapAccel =
         let table = Sanitize.table (Sanitizer()) (Face.referenceTable face Tags.Cmap)
         match table.Length with
-        | 0 -> { Table = table; Best = NullSubtable; Uvs = NullSubtable; Remap = Plain; Latin = ImmutableArray.Empty; Low = lazy ImmutableArray.Empty; Index = lazy { Firsts = ImmutableArray.Empty; Lasts = ImmutableArray.Empty; Starts = ImmutableArray.Empty; Lines = ImmutableArray.Empty; Steps = ImmutableArray.Empty }; Pages = Memo<CmapPages>(); Presence = Memo<PresencePages>(); Present = false }
+        | 0 -> { Table = table; Best = NullSubtable; Uvs = NullSubtable; Remap = Plain; Latin = ImmutableArray.Empty; Low = lazy ImmutableArray.Empty; Index = lazy { Firsts = ImmutableArray.Empty; Lasts = ImmutableArray.Empty; Starts = ImmutableArray.Empty; Lines = ImmutableArray.Empty; Steps = ImmutableArray.Empty }; Pages = Memo<CmapPages>(); Simple = Memo<SimplePages>(); Presence = Memo<PresencePages>(); Present = false }
         | _ ->
             let span = table.Span
             let struct (best, symbol, mac, macroman) = findBest span
@@ -321,7 +322,7 @@ module internal Cmap =
             let latin = lowTable table best remap LatinLimit ImmutableArray.Empty
             let low = lazy (lowTable table best remap LowLimit latin)
             let index = lazy (indexTable table best remap)
-            { Table = table; Best = best; Uvs = uvs; Remap = remap; Latin = latin; Low = low; Index = index; Pages = Memo<CmapPages>(); Presence = Memo<PresencePages>(); Present = true }
+            { Table = table; Best = best; Uvs = uvs; Remap = remap; Latin = latin; Low = low; Index = index; Pages = Memo<CmapPages>(); Simple = Memo<SimplePages>(); Presence = Memo<PresencePages>(); Present = true }
 
     /// <summary>The first range between two indices that does not end before a code point, by halving; the ranges end in
     /// order, and the one at the upper index, or none past the last, is taken when no earlier one qualifies.</summary>
