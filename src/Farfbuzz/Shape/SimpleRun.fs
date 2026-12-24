@@ -332,6 +332,10 @@ module internal SimpleRun =
 
         interface IDirectGlyphs with
             member this.Replaced (glyph, props) = Matching.setGlyphClass this.Gdef this.HasClasses glyph 0us false false props
+            member this.Ligated (glyph, props, total, serial) =
+                let struct (ligId, next) = Matching.allocateLigId serial
+                let first = GsubApply.ligatureFirstProps true ligId total props
+                struct (Matching.setGlyphClass this.Gdef this.HasClasses glyph GlyphPropsBits.Ligature true false first, next)
             member this.DirectAdvance (glyph, metrics) = this.AdvanceOf (glyph, metrics)
 
         interface ISimpleGlyphs with
@@ -776,6 +780,19 @@ module internal SimpleRun =
         | false, false, _ -> afterSubstitution otPlan font run substituted
         | false, true, _ -> substitutedKernelled plan otPlan font run substituted
 
+    /// <summary>The kernel's arrays of a run whose ligatures were formed in place: the glyphs that are left, in arrays of their own length.</summary>
+    /// <param name="arrays">The kernel's arrays.</param>
+    /// <param name="count">The glyphs that are left.</param>
+    /// <returns>The arrays, the kernel's own when no glyph went.</returns>
+    let private shortened (arrays: SimpleRunArrays) (count: int) =
+        match count = arrays.KernelInfos.Length with
+        | true -> arrays
+        | false ->
+            { arrays with
+                KernelInfos = Sealed.copiedRange (Sealed.ownedArray arrays.KernelInfos) count
+                KernelProps = Sealed.copiedRange (Sealed.ownedArray arrays.KernelProps) count
+                KernelPositions = Sealed.copiedRange (Sealed.ownedArray arrays.KernelPositions) count }
+
     /// <summary>Finishes a simple run some lookup might touch: a run that only GPOS pair lookups can touch, whose font is not
     /// slanted, goes to the lean loop, which positions the kernel's arrays in place; any other run goes through the general
     /// kernels, as does a run the lean loop does not apply to.</summary>
@@ -793,13 +810,14 @@ module internal SimpleRun =
             match arrays.Covered with
             | true -> Engine.admit otPlan font plan.GsubGlyphLookups globalMask run.Flags (arrays.KernelInfos.AsSpan())
             | false -> struct (false, { Known = false; Candidates = UInt64.MaxValue; GlyphDigest = Digest.empty })
-        let struct (outcome, left) =
+        let struct (outcome, count, left) =
             match substitutes && font.SlantXY = 0f with
-            | false -> struct (DirectOutcome.Refused, budget)
+            | false -> struct (DirectOutcome.Refused, arrays.KernelInfos.Length, budget)
             | true ->
                 let infos = Sealed.ownedArray arrays.KernelInfos
                 let glyphs = SimpleGlyphs(font, otPlan.FallbackGlyphClasses)
                 DirectLookups.tryApply plan otPlan font admission run.Flags run.ClusterLevel glyphs infos (Sealed.ownedArray arrays.KernelProps) (Sealed.ownedArray arrays.KernelPositions) infos.Length budget
+        let arrays = shortened arrays count
         let substitutes = substitutes && outcome = DirectOutcome.Refused
         let budget = left
         let limits = (let struct (maxLen, _) = limits in struct (maxLen, left))

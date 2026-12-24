@@ -41,7 +41,7 @@ let private ShortLine = 12
 
 /// <summary>The glyphs of a font: the characters' own, then as many again for their forms, their ligatures and what they become.</summary>
 [<Literal>]
-let private GlyphCount = 30
+let GlyphCount = 30
 
 /// <summary>What the random fonts of a writing are made of.</summary>
 type private Alphabet =
@@ -130,7 +130,7 @@ let private someGlyphs (rnd: Random) most =
 /// <param name="fields">The fields before the offsets.</param>
 /// <param name="parts">The parts.</param>
 /// <returns>The bytes.</returns>
-let private withParts (fields: int list) (parts: byte array list) =
+let withParts (fields: int list) (parts: byte array list) =
     let offsets = placed (2 * (fields.Length + parts.Length)) parts
     Array.concat [ Array.concat (List.map u16 (fields @ offsets)); Array.concat parts ]
 
@@ -147,7 +147,7 @@ let private perGlyph (rnd: Random) (part: int -> byte array) =
 /// <summary>A single substitution of a list of glyphs.</summary>
 /// <param name="rnd">The random source.</param>
 /// <returns>The bytes.</returns>
-let private single (rnd: Random) =
+let single (rnd: Random) =
     let covered = someGlyphs rnd 6
     let targets = covered |> List.map (fun _ -> u16 (rnd.Next(1, GlyphCount)))
     Array.concat [ u16 2; u16 (6 + 2 * covered.Length); u16 covered.Length; Array.concat targets; coverage covered ]
@@ -221,7 +221,7 @@ let private someClasses (rnd: Random) classes = classDef (someGlyphs rnd 8 |> Li
 /// <param name="chained">Whether it has a backtrack and a lookahead.</param>
 /// <param name="nested">The lookups its rules may apply.</param>
 /// <returns>The bytes.</returns>
-let private context (rnd: Random) chained (nested: int list) =
+let context (rnd: Random) chained (nested: int list) =
     let classes = 4
     match rnd.Next 3 with
     | 0 ->
@@ -256,7 +256,7 @@ let private context (rnd: Random) chained (nested: int list) =
 /// <summary>A pair adjustment by glyphs or by classes, some values of which are zero, with a value for the second glyph now and then.</summary>
 /// <param name="rnd">The random source.</param>
 /// <returns>The bytes.</returns>
-let private pair (rnd: Random) =
+let pair (rnd: Random) =
     let second = match rnd.Next 4 with | 0 -> 4 | _ -> 0
     let value () = match rnd.Next 3 with | 0 -> 0 | _ -> rnd.Next(-80, 80) &&& 0xFFFF
     let both () = value () :: (match second with | 0 -> [] | _ -> [ value () ])
@@ -344,7 +344,7 @@ let private classesTable (rnd: Random) =
 /// <summary>The tables of a font besides its layout: an advance of its own for each glyph, no outlines.</summary>
 /// <param name="mapped">The characters with their glyphs, in order.</param>
 /// <returns>The tags and bytes.</returns>
-let private basics (mapped: (int * int) list) =
+let basics (mapped: (int * int) list) =
     let head = Array.concat [ u32 0x00010000; u32 0; u32 0; u32 0x5F0F3CF5; u16 0; u16 1000; Array.zeroCreate 24; u16 0; u16 8; u16 2; u16 0; u16 0 ]
     let maxp = Array.concat [ u32 0x00005000; u16 GlyphCount ]
     let hhea = Array.concat [ u32 0x00010000; u16 800; u16 0xFF38; u16 0; u16 900; Array.zeroCreate 20; u16 0; u16 GlyphCount ]

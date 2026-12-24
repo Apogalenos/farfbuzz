@@ -157,7 +157,7 @@ module internal GsubApply =
 
     /// <summary>The longest context a ligature may match, <c>HB_MAX_CONTEXT_LENGTH</c> (src/hb-limits.hh:58).</summary>
     [<Literal>]
-    let private MaxContextLength = 64
+    let MaxContextLength = 64
 
     /// <summary>Whether every component after the first is a mark, for the ligate-input classification.</summary>
     /// <param name="matcher">The input matcher.</param>
@@ -190,7 +190,7 @@ module internal GsubApply =
     /// <param name="total">The total component count.</param>
     /// <param name="firstProps">The first glyph's properties.</param>
     /// <returns>The rewritten properties.</returns>
-    let private ligatureFirstProps (isLigature: bool) (ligId: byte) (total: int) (firstProps: GlyphProps) =
+    let ligatureFirstProps (isLigature: bool) (ligId: byte) (total: int) (firstProps: GlyphProps) =
         match isLigature with
         | false -> firstProps
         | true ->

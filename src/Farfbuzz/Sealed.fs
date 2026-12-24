@@ -6370,6 +6370,94 @@ module internal Sealed =
             index <- index + 1
         struct (matched, left)
 
+    /// <summary>The first ligature of a set whose components stand at an index.</summary>
+    /// <param name="ligatures">The ligatures, in the order they are tried.</param>
+    /// <param name="infos">The glyphs.</param>
+    /// <param name="count">The glyphs of the run.</param>
+    /// <param name="index">The index of the first component.</param>
+    /// <returns>The ligature's index, or minus one.</returns>
+    let private directLigatureAt (ligatures: ImmutableArray<DirectLigature>) (infos: GlyphInfo array) (count: int) (index: int) =
+        let mutable found = -1
+        let mutable next = 0
+        while found < 0 && next < ligatures.Length do
+            let rest = ligatures[next].LigatureRest
+            let mutable matched = 0
+            while matched < rest.Length && index + 1 + matched < count && infos[index + 1 + matched].Codepoint = rest[matched] do
+                matched <- matched + 1
+            match matched = rest.Length with
+            | true -> found <- next
+            | false -> ()
+            next <- next + 1
+        found
+
+    /// <summary>The components of the glyphs of a range, <c>match_input</c>'s total.</summary>
+    /// <param name="props">The glyph properties.</param>
+    /// <param name="start">The first index.</param>
+    /// <param name="finish">The end index.</param>
+    /// <returns>The number of components, those of a ligature counted.</returns>
+    let private directComponents (props: GlyphProps array) (start: int) (finish: int) =
+        let mutable total = 0
+        let mutable index = start
+        while index < finish do
+            total <- total + int (GlyphPropsBits.ligNumComps props[index])
+            index <- index + 1
+        total
+
+    /// <summary>Forms the ligatures of one lookup in place, from the start of a run to its end: the result of the general loop in the glyphs, their properties,
+    /// their flags, the ligature serial and the operation budget, with the default advance of every ligature. The clusters of the run rise from each glyph to the
+    /// next, so the merged cluster of a ligature is that of its first glyph, which keeps its flags, and no glyph outside the ligature is part of it.</summary>
+    /// <param name="glyphs">The font.</param>
+    /// <param name="table">The ligatures of the lookup.</param>
+    /// <param name="metrics">The bytes of the horizontal metrics.</param>
+    /// <param name="infos">The glyphs, which all carry the lookup's mask and none of which is a mark or default ignorable.</param>
+    /// <param name="props">The glyph properties.</param>
+    /// <param name="positions">The default positions.</param>
+    /// <param name="state">Where the loop stands, with a budget the caller has checked cannot run out.</param>
+    /// <returns>Where the loop stands afterwards.</returns>
+    let runDirectLigatures<'G when 'G : struct and 'G :> IDirectGlyphs> (glyphs: 'G) (table: DirectLigatureTable) (metrics: ReadOnlySpan<byte>) (infos: GlyphInfo array) (props: GlyphProps array) (positions: GlyphPosition array) (state: DirectState) =
+        let starts = table.LigatureStarts
+        let count = state.DirectCount
+        let mutable left = state.DirectOps
+        let mutable serial = state.DirectSerial
+        let mutable written = 0
+        let mutable index = 0
+        while index < count do
+            let glyph = infos[index].Codepoint
+            let set = match glyph < uint32 starts.Length with | true -> starts[int glyph] | false -> 0
+            let found = match set with | 0 -> -1 | _ -> directLigatureAt table.LigatureSets[set - 1] infos count index
+            match found with
+            | -1 ->
+                match written = index with
+                | true -> ()
+                | false ->
+                    infos[written] <- infos[index]
+                    props[written] <- props[index]
+                    positions[written] <- positions[index]
+                index <- index + 1
+            | _ ->
+                let ligature = table.LigatureSets[set - 1][found]
+                let finish = index + 1 + ligature.LigatureRest.Length
+                let struct (formed, next) = glyphs.Ligated(ligature.LigatureGlyph, props[index], directComponents props index finish, serial)
+                infos[written] <- { infos[index] with Codepoint = ligature.LigatureGlyph }
+                props[written] <- formed
+                positions[written] <- { XAdvance = glyphs.DirectAdvance(ligature.LigatureGlyph, metrics); YAdvance = 0; XOffset = 0; YOffset = 0; Var = 0u }
+                serial <- next
+                left <- left - (finish - index)
+                index <- finish
+            written <- written + 1
+        { DirectCount = written; DirectMatched = state.DirectMatched || written < count; DirectSerial = serial; DirectOps = left }
+
+    /// <summary>Whether the cluster of every glyph is above that of the glyph before it.</summary>
+    /// <param name="infos">The glyphs.</param>
+    /// <returns>True when the clusters rise.</returns>
+    let clustersRise (infos: ReadOnlySpan<GlyphInfo>) =
+        let mutable rising = true
+        let mutable index = 1
+        while rising && index < infos.Length do
+            rising <- infos[index].Cluster > infos[index - 1].Cluster
+            index <- index + 1
+        rising
+
     /// <summary>Whether a glyph some lookup covers is followed by a glyph of a set, on a run of which the lookup skips no glyph.</summary>
     /// <param name="glyphLookups">For each glyph, a bit per position of the map whose lookup covers it.</param>
     /// <param name="position">The position of the lookup.</param>
@@ -6388,6 +6476,32 @@ module internal Sealed =
                 && (seconds[word] >>> int (second &&& 63u)) &&& 1UL <> 0UL
                 && first < uint32 glyphLookups.Length
                 && (glyphLookups[int first] >>> position) &&& 1UL <> 0UL
+            index <- index + 1
+        found
+
+    /// <summary>Whether a glyph some lookup covers is followed by a glyph that rules can turn into one of a set, on a run of which the lookup skips no glyph.</summary>
+    /// <param name="glyphLookups">For each glyph, a bit per position of the map whose lookup covers it.</param>
+    /// <param name="position">The position of the lookup.</param>
+    /// <param name="seconds">The set.</param>
+    /// <param name="rules">The rules.</param>
+    /// <param name="infos">The glyphs.</param>
+    /// <returns>True when one is.</returns>
+    let anyPairBecoming (glyphLookups: ImmutableArray<uint64>) (position: int) (seconds: ImmutableArray<uint64>) (rules: ImmutableArray<DirectRule>) (infos: ReadOnlySpan<GlyphInfo>) =
+        let mutable found = false
+        let mutable index = 1
+        while not found && index < infos.Length do
+            let first = infos[index - 1].Codepoint
+            let second = infos[index].Codepoint
+            match first < uint32 glyphLookups.Length && (glyphLookups[int first] >>> position) &&& 1UL <> 0UL with
+            | false -> ()
+            | true ->
+                let mutable rule = 0
+                while not found && rule < rules.Length do
+                    let decisions = rules[rule].RuleDecisions
+                    let decision = match second < uint32 decisions.Length with | true -> decisions[int second] | false -> 0
+                    let word = (decision - 1) >>> 6
+                    found <- decision > 0 && word < seconds.Length && (seconds[word] >>> ((decision - 1) &&& 63)) &&& 1UL <> 0UL
+                    rule <- rule + 1
             index <- index + 1
         found
 

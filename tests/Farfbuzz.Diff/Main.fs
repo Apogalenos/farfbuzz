@@ -126,6 +126,7 @@ let all (oracle: Oracle) (sink: ConcurrentQueue<RunSpec * Outcome>) =
         BudgetDiff.tests oracle
         GposAttachSynthDiff.tests ()
         PlainLineDiff.tests ()
+        LigatureLineDiff.tests ()
     ]
 
 /// <summary>Writes the oracle's conformance report when the equality check ran.</summary>

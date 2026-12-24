@@ -502,7 +502,7 @@ let simpleRunTests =
                 let bytesAllocated = measure ()
                 match SimpleRun.tryShapePath plan font run with
                 | ValueNone -> failtest "the run qualifies for the kernel"
-                | ValueSome (struct (path, _)) -> Expect.equal path SimplePath.PositioningTail "a hundred ligatures are kerned and take the shared tail"
+                | ValueSome (struct (path, _)) -> Expect.equal path SimplePath.PositioningFast "a hundred ligatures are formed and kerned in the kernel's arrays and finished in one pass"
                 let glyphs = int64 run.Infos.Length
                 Expect.isLessThanOrEqual bytesAllocated (glyphs * 170L + 16384L) $"{bytesAllocated} B for {glyphs} glyphs: the kernel's arrays, the run the lookups read, their published copy, the positions and the propagated infos, and no general positioning on top"
         }

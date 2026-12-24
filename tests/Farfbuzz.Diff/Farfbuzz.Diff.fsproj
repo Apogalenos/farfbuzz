@@ -104,6 +104,7 @@
         <Compile Include="GposAttachSynthDiff.fs" />
         <Compile Include="ComplexShapers/UnitSynthDiff.fs" />
         <Compile Include="PlainLineDiff.fs" />
+        <Compile Include="LigatureLineDiff.fs" />
         <Compile Include="BudgetDiff.fs" />
         <Compile Include="Main.fs" />
     </ItemGroup>

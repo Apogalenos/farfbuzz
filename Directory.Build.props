@@ -15,9 +15,9 @@
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
         <UseArtifactsOutput>true</UseArtifactsOutput>
         <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
-        <PackageVersion>1.0.2</PackageVersion>
-        <FileVersion>1.0.2.0</FileVersion>
-        <InformationalVersion>1.0.2</InformationalVersion>
+        <PackageVersion>1.0.3</PackageVersion>
+        <FileVersion>1.0.3.0</FileVersion>
+        <InformationalVersion>1.0.3</InformationalVersion>
         <Authors>Lord Aytharn</Authors>
         <PackageProjectUrl>https://github.com/Apogalenos/farfbuzz</PackageProjectUrl>
         <RepositoryUrl>https://github.com/Apogalenos/farfbuzz</RepositoryUrl>

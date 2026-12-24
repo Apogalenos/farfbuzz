@@ -510,9 +510,9 @@ module LineShape =
             | false -> struct (false, { Known = false; Candidates = UInt64.MaxValue; GlyphDigest = Digest.empty })
             | true -> Engine.admit kernel.OtPlan font kernel.KernelPlan.GsubGlyphLookups kernel.OtPlan.Map.GlobalMask settings.Flags (ReadOnlySpan<GlyphInfo>(infos, 0, count))
         let budget = GlyphRun.enteredMaxOpsOf count settings.MaxOps
-        let struct (outcome, left) =
+        let struct (outcome, count, left) =
             match substitutes && font.SlantXY = 0f && settings.Flags &&& BufferFlags.ProduceSafeToInsertTatweel = BufferFlags.Default with
-            | false -> struct (DirectOutcome.Refused, budget)
+            | false -> struct (DirectOutcome.Refused, count, budget)
             | true -> DirectLookups.tryApply kernel.KernelPlan kernel.OtPlan font admission settings.Flags settings.ClusterLevel kernel.Glyphs infos scratch.ScratchProps scratch.ScratchPositions count budget
         let positions = Sealed.anyGlyphIn kernel.KernelPlan.GposCovered (ReadOnlySpan<GlyphInfo>(infos, 0, count))
         match substitutes && outcome = DirectOutcome.Refused, positions with

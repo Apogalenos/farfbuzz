@@ -1086,12 +1086,32 @@ type internal DirectRule =
       RuleChained: bool // a chained rule, whose match is flagged unsafe to break over all the glyphs it read
       RuleRecurses: bool } // a chained rule that applies another lookup, which costs an operation
 
+/// <summary>One ligature the direct loop forms.</summary>
+[<NoEquality; NoComparison>]
+type internal DirectLigature =
+    { LigatureGlyph: uint32
+      LigatureRest: ImmutableArray<uint32> } // the glyphs after the first, never none
+
+/// <summary>The ligatures of a lookup the direct loop forms, by the glyph they start at.</summary>
+[<NoEquality; NoComparison>]
+type internal DirectLigatureTable =
+    { LigatureStarts: int array // by glyph: 0 for one no ligature starts at, else the index of its ligatures plus one
+      LigatureSets: ImmutableArray<ImmutableArray<DirectLigature>> } // in the order the lookup tries them, the subtables one after another
+
 /// <summary>What the direct loop can do with a substitution lookup on a line of which no glyph is a mark or default ignorable.</summary>
 [<NoEquality; NoComparison>]
 type internal DirectLookup =
     | DirectRules of directRules: ImmutableArray<DirectRule> // applied in place, the first rule that matches deciding
-    | DirectLigatures of directSeconds: ImmutableArray<uint64> // told not to apply, when no glyph it covers is followed by one of these
+    | DirectLigatures of directSeconds: ImmutableArray<uint64> * directTable: Lazy<DirectLigatureTable> // formed in place when a glyph it covers is followed by one of the seconds; the table starts at no glyph when the general engine must form them
     | DirectRefused
+
+/// <summary>Where the direct loop stands on a line it edits in place.</summary>
+[<Struct; NoEquality; NoComparison>]
+type internal DirectState =
+    { DirectCount: int // the glyphs of the line
+      DirectMatched: bool // whether some lookup matched
+      DirectSerial: byte // the serial the ligature identifiers are drawn from
+      DirectOps: int } // the operation budget left
 
 /// <summary>What the direct loop needs of a font, implemented by a struct so the loop inlines it.</summary>
 type internal IDirectGlyphs =
@@ -1100,6 +1120,13 @@ type internal IDirectGlyphs =
     /// <param name="props">The properties of the glyph it replaces.</param>
     /// <returns>The properties.</returns>
     abstract Replaced: glyph: uint32 * props: GlyphProps -> GlyphProps
+    /// <summary>The properties of a ligature glyph, <c>ligate_input</c> for a ligature whose components are not all marks.</summary>
+    /// <param name="glyph">The ligature glyph.</param>
+    /// <param name="props">The properties of the first component.</param>
+    /// <param name="total">The number of components, those of a component that is a ligature counted.</param>
+    /// <param name="serial">The serial the ligature identifier is drawn from.</param>
+    /// <returns>The properties and the next serial.</returns>
+    abstract Ligated: glyph: uint32 * props: GlyphProps * total: int * serial: byte -> struct (GlyphProps * byte)
     /// <summary>Reads the default horizontal advance of a glyph.</summary>
     /// <param name="glyph">The glyph.</param>
     /// <param name="metrics">The bytes of the horizontal metrics.</param>

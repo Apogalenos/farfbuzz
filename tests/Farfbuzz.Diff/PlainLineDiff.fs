@@ -106,7 +106,7 @@ let private linesOf (rnd: Random) (font: Font) =
 /// <param name="rnd">The random numbers.</param>
 /// <param name="text">The line.</param>
 /// <returns>The run.</returns>
-let private runOf (rnd: Random) (text: uint32 array) =
+let runOf (rnd: Random) (text: uint32 array) =
     let run = GlyphRun.addCodepoints (ReadOnlySpan text) 0 text.Length GlyphRun.empty |> GlyphRun.guessSegmentProperties Language.cLocale
     let flags =
         match rnd.Next 5 with
@@ -136,7 +136,7 @@ let private isSame (one: Result<GlyphRun, ShapeError>) (other: Result<GlyphRun, 
     | _ -> false
 
 /// <summary>What the lines of one font showed.</summary>
-type private Shown =
+type Shown =
     { Direct: int  // the lines the plain route took
       Compared: int  // those held against HarfBuzz
       Failures: string list }
@@ -186,8 +186,47 @@ let private agreesWithHarfBuzz (face: HbFace) path (text: uint32 array) (shaped:
             struct (theirs.XAdvance, theirs.YAdvance, theirs.XOffset, theirs.YOffset) = struct (ours.XAdvance, ours.YAdvance, ours.XOffset, ours.YOffset)) positions run.Positions
     | _ -> false
 
-/// <summary>Checks one font, whole or as a damaged copy: every random line, shaped by the route the library picks for it, is in every field what the general engine makes of it;
-/// a line of a new buffer on a whole font is what HarfBuzz makes of it; and the lines shaped as a document are the lines shaped alone.</summary>
+/// <summary>Checks lines on a font: every line, shaped by the route the library picks for it, is in every field what the general engine makes of it; a line of a new buffer on a
+/// whole font is what HarfBuzz makes of it; and the lines shaped as a document are the lines shaped alone.</summary>
+/// <param name="path">The path of the font.</param>
+/// <param name="copy">The copy's number, zero for the font as it is.</param>
+/// <param name="font">The font, whole or damaged.</param>
+/// <param name="asked">The features.</param>
+/// <param name="rnd">The random numbers.</param>
+/// <param name="lines">The lines.</param>
+/// <param name="enter">Makes the run of a line.</param>
+/// <returns>What it showed.</returns>
+let checkLines (path: string) copy (font: Font) (asked: ImmutableArray<Feature>) (rnd: Random) (lines: uint32 array array) (enter: Random -> uint32 array -> GlyphRun) =
+    use blob = HbBlob.FromFile path
+    use face = new HbFace(blob, 0)
+    let failures = List<string>()
+    let mutable direct = 0
+    let mutable held = 0
+    for text in lines do
+        let run = enter rnd text
+        let shown = text |> Array.map (fun codepoint -> $"{codepoint:X4}") |> String.concat " "
+        match ShapePlan.create font (GlyphRun.segmentProperties run) asked ValueNone with
+        | Error _ -> ()
+        | Ok plan ->
+            let shaped = Execute.run plan font asked run
+            match SimpleRun.tryShapePath plan font run with
+            | ValueSome _ -> direct <- direct + 1
+            | ValueNone -> ()
+            match isSame shaped (Execute.runGeneral plan font asked run) with
+            | true -> ()
+            | false -> failures.Add $"{run.MaxOps} operations, {run.Flags}, {run.ClusterLevel}, {asked.Length} features: the general engine differs on {shown}"
+            let isNew = run.MaxOps = GlyphRun.MaxOpsDefault && run.Flags = BufferFlags.Default && run.ClusterLevel = ClusterLevel.MonotoneGraphemes && Seq.forall2 (fun (info: GlyphInfo) index -> info.Cluster = uint32 index) run.Infos (Seq.init run.Infos.Length id)
+            match copy = 0 && asked.IsEmpty && isNew with
+            | false -> ()
+            | true ->
+                held <- held + 1
+                match agreesWithHarfBuzz face path text shaped with
+                | true -> ()
+                | false -> failures.Add $"HarfBuzz differs on {shown}"
+    failures.AddRange(documentFailures rnd font asked lines)
+    { Direct = direct; Compared = held; Failures = failures |> Seq.map (fun failure -> $"{Path.GetFileName path}, copy {copy}: {failure}") |> Seq.toList }
+
+/// <summary>Checks random lines on one font, whole or as a damaged copy, see <see cref="checkLines"/>.</summary>
 /// <param name="path">The path of the font.</param>
 /// <param name="copy">The copy's number, zero for the font as it is.</param>
 /// <returns>What it showed.</returns>
@@ -200,34 +239,7 @@ let private checkFont (path: string) copy =
     let font = Font.create (Face.create (ReadOnlyMemory bytes) 0u)
     let asked = someFeatures rnd
     let lines = linesOf rnd font
-    use blob = HbBlob.FromFile path
-    use face = new HbFace(blob, 0)
-    let failures = List<string>()
-    let mutable direct = 0
-    let mutable held = 0
-    for text in lines do
-        let run = runOf rnd text
-        let shown = text |> Array.map (fun codepoint -> $"{codepoint:X4}") |> String.concat " "
-        match ShapePlan.create font (GlyphRun.segmentProperties run) asked ValueNone with
-        | Error _ -> ()
-        | Ok plan ->
-            let shaped = Execute.run plan font asked run
-            match SimpleRun.tryShapePath plan font run with
-            | ValueSome _ -> direct <- direct + 1
-            | ValueNone -> ()
-            match isSame shaped (Execute.runGeneral plan font asked run) with
-            | true -> ()
-            | false -> failures.Add $"{run.MaxOps} operations, {run.Flags}, {run.ClusterLevel}, {asked.Length} features: the general engine differs on {shown}"
-            let isNew = run.MaxOps = GlyphRun.MaxOpsDefault && run.Flags = BufferFlags.Default && run.ClusterLevel = ClusterLevel.MonotoneGraphemes
-            match copy = 0 && asked.IsEmpty && isNew with
-            | false -> ()
-            | true ->
-                held <- held + 1
-                match agreesWithHarfBuzz face path text shaped with
-                | true -> ()
-                | false -> failures.Add $"HarfBuzz differs on {shown}"
-    failures.AddRange(documentFailures rnd font asked lines)
-    { Direct = direct; Compared = held; Failures = failures |> Seq.map (fun failure -> $"{Path.GetFileName path}, copy {copy}: {failure}") |> Seq.toList }
+    checkLines path copy font asked rnd lines runOf
 
 /// <summary>The differential of the lines without marks, which the library shapes without the general engine: with kept entries for each character and one loop for the
 /// substitutions it can apply directly.</summary>

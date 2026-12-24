@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 364" width="880" height="364" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif">
   <title id="t">Lines of code in Farfbuzz, HarfRust and HarfBuzz</title>
-  <desc id="d">Library code without comments, blank lines, tests or generated tables: Farfbuzz 56,395 lines of F#, shaping included, HarfRust 26,079 lines of Rust without the read-fonts library, HarfBuzz 89,732 lines of C++ in its core library.</desc>
+  <desc id="d">Library code without comments, blank lines, tests or generated tables: Farfbuzz 56,556 lines of F#, shaping included, HarfRust 26,079 lines of Rust without the read-fonts library, HarfBuzz 89,732 lines of C++ in its core library.</desc>
   <rect width="880" height="364" rx="22" fill="#1c1c1e"/>
   <text x="40" y="52" font-size="22" font-weight="600" fill="#f5f5f7" text-anchor="start" letter-spacing="-0.2">Lines of code</text>
   <text x="40" y="76" font-size="14" font-weight="400" fill="#a1a1a6" text-anchor="start">Library code without comments, blank lines, tests or generated tables</text>
@@ -18,8 +18,8 @@
   <text x="730.0" y="286" font-size="12" font-weight="400" fill="#a1a1a6" text-anchor="middle">100K</text>
   <text x="40" y="113" font-size="16" font-weight="600" fill="#f5f5f7" text-anchor="start">Farfbuzz</text>
   <text x="40" y="132" font-size="13" font-weight="400" fill="#a1a1a6" text-anchor="start">F#, the whole library, shaping included</text>
-  <path d="M300 104 H538.5 Q542.5 104 542.5 108 V122 Q542.5 126 538.5 126 H300 Z" fill="#8F7BFF"/>
-  <text x="552.5" y="120" font-size="15" font-weight="600" fill="#f5f5f7" text-anchor="start">56,395 lines</text>
+  <path d="M300 104 H539.2 Q543.2 104 543.2 108 V122 Q543.2 126 539.2 126 H300 Z" fill="#8F7BFF"/>
+  <text x="553.2" y="120" font-size="15" font-weight="600" fill="#f5f5f7" text-anchor="start">56,556 lines</text>
   <text x="40" y="171" font-size="16" font-weight="600" fill="#f5f5f7" text-anchor="start">HarfRust</text>
   <text x="40" y="190" font-size="13" font-weight="400" fill="#a1a1a6" text-anchor="start">Rust, without the read-fonts library</text>
   <path d="M300 162 H408.1 Q412.1 162 412.1 166 V180 Q412.1 184 408.1 184 H300 Z" fill="#8e8e93"/>
